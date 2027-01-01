@@ -16,7 +16,7 @@ const match = (src, path) => { const m = new RegExp('^' + src.replace(/:(\w+)/g,
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`), head = {}; let path = decodeURIComponent(url.pathname), to = url.href;
   for (const h of conf.headers) if (match(h.source, path)) for (const x of h.headers) head[x.key] = x.value;
-  const go = conf.redirects.find((r) => match(r.source, path)); if (go) return res.writeHead(307, { Location: go.destination }).end();
+  const go = conf.redirects.find((r) => !r.has && match(r.source, path)); if (go) return res.writeHead(307, { Location: go.destination }).end();
   let file = join(WEB, normalize(path)); if (path.endsWith('/')) file = join(file, 'index.html');
   if (file.startsWith(WEB) && existsSync(file) && statSync(file).isFile()) return res.writeHead(200, { ...head, 'Content-Type': TYPE[extname(file)] || 'application/octet-stream' }).end(readFileSync(file));
   for (const r of conf.rewrites) { const g = match(r.source, path); if (g) { const d = new URL(r.destination.replace(/:(\w+)/g, (_, k) => encodeURIComponent(g[k])), url); path = d.pathname; to = d.href; break; } }

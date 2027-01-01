@@ -5,7 +5,10 @@
   "outputDirectory": "webapp",
   "regions": ["sin1"],
   "functions": { "api/*.js": { "includeFiles": "{webapp/data/products.js,webapp/data/brand.js,webapp/js/qr.js,webapp/js/store.js,server/setup.json}", "maxDuration": 20 } },
-  "redirects": [{ "source": "/admin", "destination": "/#admin", "permanent": false }],
+  "redirects": [
+    { "source": "/:path((?!api/).*)", "has": [{ "type": "host", "value": "enzyme-by-arita.vercel.app" }], "destination": "https://enzymebyarita.vercel.app/:path", "permanent": false },
+    { "source": "/admin", "destination": "/#admin", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/data/published.js", "destination": "/api/published" },
     { "source": "/i/:name", "destination": "/api/img?name=:name" }

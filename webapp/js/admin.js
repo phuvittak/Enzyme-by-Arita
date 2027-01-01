@@ -8,7 +8,7 @@ window.Admin = (function () {
   // ---------- โครงหลังบ้าน ----------
   function head() {
     var b = S.brand();
-    return '<div class="sidebar"><a class="logo" href="#admin">' + U.mark(b, 38) + '<span>' + esc(b.name) + '</span></a><nav aria-label="เมนูหลังบ้าน">' + MENU.map(function (m) {
+    return '<div class="sidebar"><a class="logo" href="#admin">' + U.mark(b, b.logo ? 50 : 38) + '<span>' + esc(b.name) + '</span></a><nav aria-label="เมนูหลังบ้าน">' + MENU.map(function (m) {
       return '<a href="#admin' + (m[0] ? '-' + m[0] : '') + '" data-menu="' + m[0] + '">' + icon(m[1], 22) + '<span>' + m[2] + '</span><b class="cnt" data-badge="' + m[0] + '"></b></a>';
     }).join('') + '</nav><a class="back" href="#home">' + icon('store', 22) + '<span>ดูหน้าร้าน</span></a></div>';
   }

@@ -35,7 +35,7 @@ window.App = (function () {
     top.innerHTML = (b.draft ? '<div class="draft"><div class="wrap"><span>ฉบับร่าง<span class="lg"> ชื่อร้านและโลโก้เป็นแบบชั่วคราว</span></span><a href="#admin-brand">ตั้งชื่อร้าน</a></div></div>' : '') +
       '<header class="top"><div class="wrap"><a class="logo" href="#home">' + U.mark(b, b.logo ? 54 : 40) + '<span>' + esc(b.name) + '</span></a><nav aria-label="เมนูหลัก">' + NAV.map(function (x) { return '<a href="#' + x[0] + '" data-nav="' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</nav><div class="tools"><a class="ib" href="#cart" aria-label="ตะกร้า"><span>' + icon('cart', 27) + '</span><span class="cnt" data-count>' + n + '</span></a>' + window.Member.button() + '</div></div></header>';
     var c = Shop.contacts(b);
-    bottom.innerHTML = '<footer class="foot"><div class="stripe" aria-hidden="true"></div><div class="wrap"><div><a class="logo" href="#home">' + U.mark(b, b.logo ? 72 : 46) + '<span>' + esc(b.name) + '</span></a>' + (b.tagline ? '<p style="margin:10px 0">' + esc(b.tagline) + '</p>' : '') + '<ul>' + c.map(function (x) { var t = icon(x.i, 20) + '<span class="ct">' + esc(x.text) + '</span>'; return '<li>' + (x.href ? '<a href="' + esc(x.href) + '">' + t + '</a>' : '<span>' + t + '</span>') + '</li>'; }).join('') + '</ul></div>' +
+    bottom.innerHTML = '<footer class="foot"><div class="stripe" aria-hidden="true"></div><div class="wrap"><div><a class="logo" href="#home">' + U.mark(b, b.logo ? 72 : 46) + '<span>' + esc(b.name) + '</span></a>' + (b.th ? '<p style="margin:8px 0 0">' + esc(b.th) + '</p>' : '') + (b.tagline ? '<p style="margin:4px 0 10px">' + esc(b.tagline) + '</p>' : '') + '<ul>' + c.map(function (x) { var t = icon(x.i, 20) + '<span class="ct">' + esc(x.text) + '</span>'; return '<li>' + (x.href ? '<a href="' + esc(x.href) + '">' + t + '</a>' : '<span>' + t + '</span>') + '</li>'; }).join('') + '</ul></div>' +
       '<nav aria-label="เมนูท้ายเว็บ"><h3>เมนู</h3><ul>' + NAV.map(function (x) { return '<li><a href="#' + x[0] + '">' + x[1] + '</a></li>'; }).join('') + '<li><a href="#cart">ตะกร้า</a></li></ul></nav>' +
       '<nav aria-label="ช่วยเหลือ"><h3>ช่วยเหลือ</h3><ul><li><a href="#help">คำถามที่พบบ่อย</a></li><li><button type="button" class="fl" data-chat="">แชทกับร้าน</button></li><li><a href="' + (window.Member.me() ? '#account">บัญชีของฉัน' : '#login">เข้าสู่ระบบ') + '</a></li></ul></nav>' +
       '<div class="end"><span>' + U.th('ผลิตภัณฑ์เสริมอาหารไม่มีผลในการป้องกัน หรือรักษาโรค') + '</span><a href="#privacy">ความเป็นส่วนตัว</a>' + '</div></div></footer>' +
@@ -61,7 +61,7 @@ window.App = (function () {
     main.replaceChildren(root); U.hold(root); here = h; marks();
     if (near) { near.disconnect(); root.querySelectorAll('.row').forEach(function (r) { near.observe(r); }); }
     if (mode === 'admin') Admin.marks(h.slice(6));
-    var b = S.brand(); document.title = h && h !== 'home' ? v.title + ' · ' + b.name : b.name;
+    var b = S.brand(); document.title = h && h !== 'home' ? v.title + ' · ' + b.name : b.name + (b.th ? ' | ' + b.th : '');
     if (v.after) cleanup = v.after(root) || null;
     if (keep) window.scrollTo(0, y);
     return root;

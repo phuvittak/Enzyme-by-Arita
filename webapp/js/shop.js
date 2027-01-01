@@ -86,8 +86,11 @@ window.Shop = (function () {
   var SAME = [[/ลูกหมาก/g, 'prostate'], [/รับประทาน|ทาน/g, 'กิน'], [/ได้หรือไม่|ได้หรือเปล่า|ได้มั้ย|ได้มั๊ย/g, 'ได้ไหม'], [/หรือไม่|หรือเปล่า|มั้ย|มั๊ย|รึเปล่า/g, 'ไหม'], [/อย่างไร|ยังงัย/g, 'ยังไง'],
     [/เท่าไหร่|เท่าใด/g, 'เท่าไร'], [/แพทย์/g, 'หมอ'], [/ศีรษะ/g, 'หัว'], [/ชำระเงิน/g, 'จ่ายเงิน'], [/ค่าจัดส่ง/g, 'ค่าส่ง'], [/คำสั่งซื้อ|ออร์เดอร์/g, 'ออเดอร์'], [/ขจัดกลิ่น|กำจัดกลิ่น/g, 'ดับกลิ่น'], [/คลอเรสเตอรอล|คอเลสเตอรัล|คลอเลสเตอรอล|คอเรสเตอรอล/g, 'คอเลสเตอรอล']];
   function norm(s) { s = String(s).toLowerCase().replace(/[\s.\-–·,/()"'?!]+/g, ''); SAME.forEach(function (x) { s = s.replace(x[0], x[1]); }); return s; }
-  function hay(p) { return norm([p.name, p.type, p.kw, p.variants.map(function (v) { return v.label; }).join(' ')].join(' ')); }
-  function search(q) { var t = q.trim().split(/\s+/).map(norm).filter(Boolean); return S.products().filter(function (p) { var h = hay(p); return t.every(function (x) { return h.indexOf(x) > -1; }); }); }
+  // ค้นหาสินค้าไม่สนตัวใหญ่ตัวเล็ก วรรณยุกต์ การันต์ และการสะกดที่มักพิมพ์ต่างกัน
+  var SPELL = [[/เคไฟว?|เค5/g, 'k5'], [/เอ[นม]ไซ[มน]/g, 'เอนไซม'], [/ภ?พ?ั[สชทด]ร?นลิน/g, 'patnalin'], [/[ซเ]+[ซี]*ซาเ?ดี?/g, 'zezade'], [/เอสพี/g, 'sp'], [/แอนด|and|&/g, ''], [/แวก[ซส]|แว[กค]ซ?/g, 'แวก'], [/soap/g, 'สบู']];
+  function easy(s) { s = norm(s).replace(/[็-๎]/g, ''); SPELL.forEach(function (x) { s = s.replace(x[0], x[1]); }); return s; }
+  function hay(p) { return easy([p.name, p.type, p.kw, p.variants.map(function (v) { return v.label; }).join(' ')].join(' ')); }
+  function search(q) { if (/arita|อ[าะ]?ริตา/i.test(q)) q = q.replace(/enzyme|เอ็?นไซ(ม์|น์)/gi, ''); var t = q.trim().replace(/(เค|k)\s+(?=\d)/gi, 'k').split(/\s+/).map(easy).filter(Boolean), rest = t.filter(function (x) { return !(x.length > 3 && /arita|อ[าะ]?ริตา/.test(x)) && !/^(by|บาย)$/.test(x); }); if (!rest.length) return S.products(); t = rest; return S.products().filter(function (p) { var h = hay(p); return t.every(function (x) { return h.indexOf(x) > -1; }); }); }
   function grams(s) { var o = {}; for (var i = 0; i < s.length - 1; i++) o[s.slice(i, i + 2)] = 1; return o; }
   // หาคำตอบจากคำที่พิมพ์: คำสำคัญที่ตรงได้คะแนนตามความยาว บวกความคล้ายกับตัวคำถาม
   // ตัดคำถามลอย ๆ เช่น ได้ไหม ยังไง ออกก่อน ไม่อย่างนั้นทุกข้อจะดูคล้ายกันหมด

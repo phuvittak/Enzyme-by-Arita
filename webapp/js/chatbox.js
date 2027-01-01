@@ -12,11 +12,11 @@ window.ChatBox = (function () {
     if (x.w === 'c') return '<li class="me">' + (x.img ? '<img src="' + esc(x.img) + '" alt="รูปที่ส่ง">' : '') + (x.t ? '<p>' + esc(x.t).replace(/\n/g, '<br>') + '</p>' : '') + '<small>' + time(x.at) + '</small></li>';
     if (x.w === 's') return '<li class="us shop"><div class="bb">' + (x.img ? '<img src="' + esc(x.img) + '" alt="รูปจากร้าน">' : '') + '<p>' + esc(x.t).replace(/\n/g, '<br>') + '</p></div><small>ร้านตอบ ' + time(x.at) + '</small></li>';
     var hit = x.q && Shop.askResult(x.q, { quiet: true, max: 1 });
-    return '<li class="us"><div class="bb">' + (hit || '<p>ขอบคุณสำหรับข้อความ ร้านจะตอบกลับในแชทนี้ สนใจสินค้าหมวดไหนเป็นพิเศษ</p><div class="pk">' + window.CATS.map(function (c) { return '<a href="#shop-' + c.id + '">' + esc(c.name) + '</a>'; }).join('') + '</div>') + '</div><small>ตอบอัตโนมัติ ' + time(x.at) + '</small></li>';
+    return '<li class="us"><div class="bb">' + (hit || '<p>' + (S.replies().none ? esc(S.replies().none) : 'ขอบคุณสำหรับข้อความ ร้านจะตอบกลับในแชทนี้') + ' สนใจสินค้าหมวดไหนเป็นพิเศษ</p><div class="pk">' + window.CATS.map(function (c) { return '<a href="#shop-' + c.id + '">' + esc(c.name) + '</a>'; }).join('') + '</div>') + '</div><small>ตอบอัตโนมัติ ' + time(x.at) + '</small></li>';
   }
   function draw() {
     if (!box) return; var l = log(), ul = box.querySelector('.cb-log'), now = JSON.stringify(l); dot(); if (now === sig && ul.firstChild) return; sig = now;
-    ul.innerHTML = l.length ? l.map(bubble).join('') : '<li class="hi"><p>พิมพ์ข้อความด้านล่าง หรือเลือกคำถาม</p><div class="pk">' + ['ค่าจัดส่งเท่าไร', 'สั่งซื้ออย่างไร', 'กี่วันได้รับสินค้า'].map(function (q) { return '<button type="button" data-q>' + q + '</button>'; }).join('') + '</div></li>';
+    ul.innerHTML = l.length ? l.map(bubble).join('') : '<li class="hi"><p>' + esc(S.replies().hi || 'พิมพ์ข้อความด้านล่าง หรือเลือกคำถาม') + '</p><div class="pk">' + ['ค่าจัดส่งเท่าไร', 'สั่งซื้ออย่างไร', 'กี่วันได้รับสินค้า'].map(function (q) { return '<button type="button" data-q>' + q + '</button>'; }).join('') + '</div></li>';
     var last = ul.lastElementChild; ul.scrollTop = l.length && last ? Math.max(0, last.offsetTop - 90) : 0;
     box.querySelector('.cb-who').hidden = !!(window.Member.me() || sent().length);
   }

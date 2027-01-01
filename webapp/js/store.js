@@ -11,7 +11,7 @@ window.Store = (function () {
   'use strict';
   var NS = 'ezshop1.', mem = {}, persistent = true, ONLINE = window.ONLINE || null, shared = null;
   // ข้อมูลของร้าน ส่วนคีย์อื่น (ตะกร้า ที่อยู่ที่กรอกค้าง คำสั่งซื้อของลูกค้าเอง) เก็บในเครื่องของแต่ละคนเสมอ
-  var OWN = { brand: 1, products: 1, costs: 1, orders: 1, asked: 1, askDone: 1, faq: 1, before: 1, dataVersion: 1, chat: 1, members: 1 };
+  var OWN = { brand: 1, products: 1, costs: 1, orders: 1, asked: 1, askDone: 1, faq: 1, before: 1, dataVersion: 1, chat: 1, members: 1, book: 1, replies: 1 };
 
   function get(key, fallback) {
     if (ONLINE && OWN[key]) return shared && shared[key] !== undefined ? shared[key] : fallback;
@@ -276,8 +276,31 @@ window.Store = (function () {
   function memberPass() {}
   function memberRemove(id) { set('members', members().filter(function (m) { return m.id !== id; })); }
 
+  // ---------- รอบสั่งของจากร้านต้นทาง บัญชี และร้านต้นทาง (หลังบ้าน) ----------
+  // รวมจำนวนที่ลูกค้าสั่งหลายใบไปสั่งต้นทางทีเดียว คำสั่งซื้อหนึ่งใบอยู่ได้รอบเดียว รอบเก็บจำนวนและต้นทุนของวันที่สั่งไว้
+  var ROUND = [{ id: 'ordered', label: 'สั่งต้นทางแล้ว' }, { id: 'arrived', label: 'ของมาถึงแล้ว' }, { id: 'done', label: 'ส่งลูกค้าครบแล้ว' }];
+  function book() { return Object.assign({ rounds: [], ledger: [], sources: [] }, get('book', {})); }
+  function str(x, n) { return String(x == null ? '' : x).slice(0, n); }
+  function money(x) { return x === '' || x == null || !isFinite(+x) ? null : Math.max(0, Math.round(+x * 100) / 100); }
+  function row(kind, r) { var b = copy(book()), i = b[kind].findIndex(function (x) { return x.id === r.id; }); if (i > -1) b[kind][i] = r; else b[kind].unshift(r); set('book', b); return r; }
+  function unrow(kind, id) { var b = copy(book()); b[kind] = b[kind].filter(function (x) { return x.id !== id; }); set('book', b); }
+  function saveRound(r) {
+    var id = str(r.id, 20), ids = (r.orders || []).map(function (x) { return str(x, 20); }).slice(0, 700);
+    if (!id || book().rounds.some(function (x) { return x.id !== id && x.orders.some(function (o) { return ids.indexOf(o) > -1; }); })) return null;
+    return row('rounds', { id: id, at: str(r.at, 30), status: ROUND.some(function (s) { return s.id === r.status; }) ? r.status : 'ordered', source: str(r.source, 20), orders: ids, ship: money(r.ship), paid: money(r.paid), note: str(r.note, 500),
+      items: (r.items || []).slice(0, 200).map(function (i) { return { pid: str(i.pid, 40), vid: str(i.vid, 40), name: str(i.name, 120), label: str(i.label, 80), qty: Math.max(0, Math.floor(+i.qty) || 0), cost: money(i.cost) }; }) });
+  }
+  function saveEntry(e) { if (!/^\d{4}-\d\d-\d\d$/.test(e.day) || !money(e.amount)) return null; return row('ledger', { id: str(e.id, 20), day: e.day, dir: e.dir === 'in' ? 'in' : 'out', cat: str(e.cat, 60), amount: money(e.amount), note: str(e.note, 200) }); }
+  function saveSource(s) { return !str(s.name, 80).trim() ? null : row('sources', { id: str(s.id, 20), name: str(s.name, 80).trim(), contact: str(s.contact, 200), note: str(s.note, 300) }); }
+  function roundCost(r) { if (r.paid != null) return r.paid; return r.items.every(function (i) { return i.cost != null; }) ? r.items.reduce(function (n, i) { return n + i.cost * i.qty; }, r.ship || 0) : null; }
+  function uid() { var r = new Uint8Array(6), s = ''; crypto.getRandomValues(r); r.forEach(function (b) { s += ('0' + b.toString(16)).slice(-2); }); return s; }
+
+  // ---------- คำตอบอัตโนมัติที่ร้านตั้งเอง ลูกค้าเห็นในแชทและหน้าคำถาม ----------
+  function replies() { return Object.assign({ hi: '', none: '', rules: [] }, PUB.replies, get('replies', {})); }
+  function saveReplies(r) { return set('replies', { hi: str(r.hi, 500), none: str(r.none, 500), rules: (r.rules || []).slice(0, 100).map(function (x) { return { k: str(x.k, 200).trim(), a: str(x.a, 1000).trim() }; }).filter(function (x) { return x.k && x.a; }) }); }
+
   // ---------- สำรองข้อมูล ----------
-  var KEYS = ['brand', 'products', 'costs', 'orders', 'asked', 'askDone', 'faq'];
+  var KEYS = ['brand', 'products', 'costs', 'orders', 'asked', 'askDone', 'faq', 'book', 'replies'];
   function exportAll() { var o = { app: 'ezshop', v: 1, at: new Date().toISOString(), data: get('dataVersion') }; KEYS.forEach(function (k) { var v = get(k); if (v !== undefined) o[k] = v; }); return JSON.stringify(o); }
   function importAll(text) {
     var o; try { o = JSON.parse(text); } catch (e) { return false; }
@@ -295,6 +318,7 @@ window.Store = (function () {
       if (o.variants) o.variants = o.variants.map(function (v) { var c = Object.assign({}, v), left = stockOf(v); delete c.cost; delete c.stock; if (left === 0) c.stock = 0; return c; });
       out.products[p.id] = o;
     });
+    var r = replies(); if (r.hi || r.none || r.rules.length) out.replies = r;
     return out;
   }
   function publishText() { return '/* ค่าที่เผยแพร่ให้ลูกค้าทุกคนเห็น ได้จากหลังบ้าน > ตั้งค่าร้าน > คัดลอกไฟล์เผยแพร่ */\nwindow.PUBLISHED = ' + JSON.stringify(published(), null, 1).replace(/</g, '\\u003c') + ';\n'; }
@@ -304,6 +328,8 @@ window.Store = (function () {
   function owner(name, f) { return function () { var a = [].slice.call(arguments), r = f.apply(null, a); if (shared) window.Net.send(name, a); return r; }; }
 
   return {
+    ROUND: ROUND, book: book, uid: uid, roundCost: roundCost, saveRound: owner('saveRound', saveRound), removeRound: owner('removeRound', function (id) { unrow('rounds', id); }), saveEntry: owner('saveEntry', saveEntry), removeEntry: owner('removeEntry', function (id) { unrow('ledger', id); }), saveSource: owner('saveSource', saveSource), removeSource: owner('removeSource', function (id) { unrow('sources', id); }),
+    replies: replies, saveReplies: owner('saveReplies', saveReplies),
     members: members, memberPass: owner('memberPass', memberPass), memberRemove: owner('memberRemove', memberRemove),
     chats: chats, chatReply: owner('chatReply', chatReply), chatRemove: owner('chatRemove', chatRemove),
     enter: enter, inside: inside, clearCart: function () { writeCart([]); }, republish: republish, published: published, quote: quote, makeOrder: makeOrder, patchOrder: patchOrder, moveStock: moveStock, bought: bought, keepBought: keepBought, seen: seen,

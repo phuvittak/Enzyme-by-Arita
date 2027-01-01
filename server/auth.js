@@ -21,16 +21,26 @@ const keep = (a) => { memo = { at: Date.now(), a }; return a; };
 const sign = (a, exp) => createHmac('sha256', a.secret).update('admin.' + exp).digest('base64url');
 export const cookie = (a) => { const exp = Date.now() + DAYS * 864e5; return `ez=${exp}.${sign(a, exp)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict`; };
 export const noCookie = 'ez=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict';
+// ทีมงาน: แต่ละคนมีชื่อผู้ใช้ รหัส และสิทธิ์ของตัวเอง เจ้าของทำได้ทุกอย่าง
+export const CAN = ['orders', 'buy', 'chat', 'products', 'customers', 'settings'];
+const signStaff = (a, x) => createHmac('sha256', a.secret).update('staff.' + x).digest('base64url');
+export const staffCookie = (a, s) => { const x = `${Date.now() + DAYS * 864e5}.${s.id}.${s.v}`; return `ez=${x}.${signStaff(a, x)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict`; };
+export const showStaff = (a) => ((a && a.staff) || []).map(({ id, name, user, can, at }) => ({ id, name, user, can, at }));
 export async function inside(req) {
+  const t = /(?:^|;\s*)ez=((\d{13})\.(\w{12})\.(\d+))\.([\w-]{43})(?:;|$)/.exec(req.headers.get('cookie') || '');
+  if (t) {
+    if (+t[2] < Date.now()) return false;
+    const a = await account(), s = a && (a.staff || []).find((x) => x.id === t[3] && x.v === +t[4]); return s && same(t[5], signStaff(a, t[1])) ? { owner: false, name: s.name, can: s.can } : false;
+  }
   const m = /(?:^|;\s*)ez=(\d{13})\.([\w-]{43})(?:;|$)/.exec(req.headers.get('cookie') || ''); if (!m || +m[1] < Date.now()) return false;
-  const a = await account(); return !!a && same(m[2], sign(a, m[1]));
+  const a = await account(); return !!a && same(m[2], sign(a, m[1])) ? { owner: true, name: '', can: CAN } : false;
 }
 
 const usable = (token, a) => typeof token === 'string' && SETUP.hash && same(sha(token), SETUP.hash) && Date.now() < Date.parse(SETUP.until) && !(a && (a.used || []).includes(SETUP.hash));
 export async function canSetup(token) { return usable(token, await account(true)); }
 export async function setup(token, pass) {
   good(pass); let a;
-  await update('auth', (old) => { if (!usable(token, old)) throw new Stop(403, 'link'); return (a = { secret: key(), pass: hashPass(pass), used: [...((old && old.used) || []), SETUP.hash] }); });
+  await update('auth', (old) => { if (!usable(token, old)) throw new Stop(403, 'link'); return (a = { ...(old && old.staff ? { staff: old.staff } : {}), secret: key(), pass: hashPass(pass), used: [...((old && old.used) || []), SETUP.hash] }); });
   return keep(a);
 }
 // บันทึกภายในของร้านที่ล็อกไว้ในไฟล์ เปิดได้ด้วยลิงก์ตั้งรหัสเท่านั้น
@@ -39,6 +49,22 @@ export function notes(token) {
   const d = createDecipheriv('aes-256-gcm', createHash('sha256').update('notes.' + token).digest(), iv); d.setAuthTag(tag);
   return JSON.parse(Buffer.concat([d.update(body), d.final()]).toString('utf8'));
 }
-export async function login(pass) { const a = await account(true); if (!a || !isPass(pass, a.pass)) throw new Stop(403, 'pass'); return a; }
+const NOBODY = hashPass(randomBytes(8).toString('hex')), nameOf = (x) => (typeof x === 'string' ? x.trim().toLowerCase().slice(0, 30) : '');
+// เจ้าของไม่ต้องใส่ชื่อ ทีมงานใส่ชื่อผู้ใช้ คืนคุกกี้ของคนนั้น
+export async function login(pass, name) {
+  const a = await account(true), n = nameOf(name); if (!n || n === 'admin') { if (!a || !isPass(pass, a.pass)) throw new Stop(403, 'pass'); return cookie(a); }
+  const s = a && (a.staff || []).find((x) => x.user === n), ok = isPass(pass, s ? s.pass : NOBODY); if (!s || !ok) throw new Stop(403, 'pass'); return staffCookie(a, s);
+}
+export async function saveStaff(b) {
+  const name = String(b.name || '').trim().slice(0, 60), user = nameOf(b.user), can = CAN.filter((c) => Array.isArray(b.can) && b.can.includes(c)), pass = b.password ? hashPass(good(b.password)) : null; let a;
+  if (!name) throw new Stop(400, 'name'); if (!/^[a-z0-9._-]{3,30}$/.test(user) || user === 'admin') throw new Stop(400, 'user'); if (!can.length) throw new Stop(400, 'can');
+  await update('auth', (x) => {
+    const list = [...((x && x.staff) || [])], i = list.findIndex((s) => s.id === b.id); if (list.some((s, n) => n !== i && s.user === user)) throw new Stop(409, 'user-used');
+    if (i < 0) { if (!pass) throw new Stop(400, 'weak'); if (list.length >= 20) throw new Stop(409, 'many'); list.push({ id: randomBytes(6).toString('hex'), v: 1, name, user, pass, can, at: new Date().toISOString() }); }
+    else list[i] = { ...list[i], name, user, can, ...(pass ? { pass, v: list[i].v + 1 } : {}) };
+    return (a = { ...x, staff: list });
+  }); return showStaff(keep(a));
+}
+export async function removeStaff(id) { let a; await update('auth', (x) => (a = { ...x, staff: (x.staff || []).filter((s) => s.id !== id) })); return showStaff(keep(a)); }
 export async function change(old, pass) { good(pass); let a; await update('auth', (x) => { if (!x || !isPass(old, x.pass)) throw new Stop(403, 'pass'); return (a = { ...x, secret: key(), pass: hashPass(pass) }); }); return keep(a); }
 export async function everyoneOut() { let a; await update('auth', (x) => (a = { ...x, secret: key() })); return keep(a); }

@@ -124,6 +124,41 @@ test('ข้อความมีรูป: เก็บเป็นไฟล์
 test('แก้พร้อมกันไม่มีอะไรหาย', async () => {
   await Promise.all([1, 2, 3, 4, 5, 6].map((i) => act(['saveProduct', 'zezade', { ['k' + i]: i }]))); const p = (await db.read('shop')).products.zezade; for (const i of [1, 2, 3, 4, 5, 6]) assert.equal(p['k' + i], i);
 });
+test('คำนำหน้าและรูปโปรไฟล์: เก็บ เปลี่ยน ลบ รูปเก่าหายจริง วันละ 5 ครั้ง', async () => {
+  const shop = jar, png = 'data:image/png;base64,' + Buffer.from('ภาพ').toString('base64'); let me = ''; const mem = async (op, more = {}) => { jar = me; const r = await call('member', { op, ...more }); me = jar; jar = shop; return r; };
+  const has = async (p) => (await api.img.fetch(new Request('http://x/api/img?name=' + p.slice(2)))).status === 200;
+  const r = await mem('register', { title: 'นางสาว', first: 'รูป', last: 'ทดสอบ', phone: '0810000577', password: 'pw-' + PASS }); assert.equal(r.me.title, 'นางสาว');
+  assert.equal((await mem('photo', { img: 'data:image/svg+xml;base64,AAAA' })).status, 400);
+  const a = (await mem('photo', { img: png })).me.photo, b = (await mem('photo', { img: png })).me.photo; assert.notEqual(a, b); assert.equal(await has(a), false); assert.equal(await has(b), true);
+  const x = (await admin('load')).members.find((m) => m.phone === '0810000577'); assert.deepEqual([x.name, x.photo], ['นางสาวรูป ทดสอบ', b]);
+  for (let i = 0; i < 3; i++) assert.equal((await mem('photo', { img: png })).status, 200); assert.equal((await mem('photo', { img: png })).status, 429);
+  const c = (await mem('me')).me.photo; assert.equal((await mem('photo', { img: '' })).me.photo, ''); assert.equal(await has(c), false); assert.equal((await mem('remove')).status, 200);
+});
+const buy = (over) => form({ items: [{ pid: 'chimi-ok', vid: S.product('chimi-ok').variants[0].id, qty: 1 }], ...over });
+test('ต้องเป็นสมาชิกก่อนสั่งซื้อ: เปิดปิดได้จากหลังบ้าน ที่อยู่ต้องมีเสมอ', async () => {
+  const shop = jar; await act(['saveBrand', { membersOnly: true }]); assert.ok((await pub()).text.includes('membersOnly'));
+  const no = await call('order', buy(), { who: false }); assert.deepEqual([no.status, no.error], [403, 'member']);
+  jar = ''; await call('member', { op: 'register', title: 'นาย', first: 'ก', last: 'ข', phone: '0810000578', password: 'pw-' + PASS });
+  assert.equal((await call('order', buy({ address: null }))).status, 400); assert.equal((await call('order', buy())).status, 200); jar = shop;
+  await act(['saveBrand', { membersOnly: false }]); assert.equal((await call('order', buy(), { who: false })).status, 200); assert.equal((await call('order', buy({ address: null }), { who: false })).status, 400);
+});
+test('รอบสั่งซื้อและบัญชี: หนึ่งคำสั่งซื้ออยู่ได้รอบเดียว ยอดไม่หลุดไปหน้าร้าน', async () => {
+  const o = (await call('order', buy(), { who: false })).order, round = (id) => ({ id, at: new Date().toISOString(), status: 'ordered', source: '', orders: [o.id], items: [{ pid: 'neo-sci', vid: '1', name: 'x', label: 'y', qty: 2, cost: 641973.5 }], ship: 30, paid: null, note: '' });
+  assert.equal((await act(['saveRound', round('aaaaaaaaaaaa')])).book.rounds.length, 1); assert.equal((await act(['saveRound', round('bbbbbbbbbbbb')])).book.rounds.length, 1);
+  const b = (await act(['saveEntry', { id: 'cccccccccccc', day: '2027-01-01', dir: 'out', cat: 'กล่อง', amount: 120, note: '' }], ['saveSource', { id: 'dddddddddddd', name: 'ต้นทางลับ', contact: '', note: '' }])).book; assert.equal(b.ledger[0].amount, 120); assert.equal(b.sources.length, 1);
+  assert.ok(!/641973|ต้นทางลับ/.test((await pub()).text)); assert.equal((await act(['removeRound', 'aaaaaaaaaaaa'])).book.rounds.length, 0); assert.equal((await act(['saveRound', round('bbbbbbbbbbbb')])).book.rounds.length, 1);
+});
+test('ทีมงาน: เห็นและทำได้เท่าที่ให้สิทธิ์ ลบแล้วเข้าไม่ได้', async () => {
+  const shop = jar, s = { name: 'แพร', user: 'Prae01', password: 'st-' + PASS, can: ['orders'] };
+  for (const [k, v] of [['user', 'admin'], ['password', 'สั้น'], ['can', []], ['name', '']]) assert.equal((await admin('staffSave', { ...s, [k]: v })).status, 400, k);
+  const l = (await admin('staffSave', s)).staff; assert.equal(l.length, 1); assert.ok(!/pass/.test(JSON.stringify(l))); assert.equal((await admin('staffSave', s)).status, 409);
+  jar = ''; assert.equal((await call('admin', { op: 'login', name: 'prae01', password: PASS })).status, 403); assert.equal((await call('admin', { op: 'login', name: 'prae01', password: s.password })).status, 200);
+  const d = await admin('load'); assert.deepEqual(d.me.can, ['orders']); assert.equal(d.me.owner, false); assert.ok(d.orders && !d.members && !d.chat && !d.book && !d.notes); assert.ok(!/"cost/.test(JSON.stringify(d)));
+  for (const op of [['saveBrand', { name: 'x' }], ['removeOrders', ['x']], ['saveRound', {}], ['memberRemove', 'x'], ['importAll', '{}']]) { const r = await act(op); assert.deepEqual([r.status, r.error], [403, 'can'], op[0]); }
+  for (const op of ['staff', 'staffSave', 'staffRemove', 'password', 'logoutAll']) assert.equal((await admin(op, { id: l[0].id })).status, 403, op);
+  const mine = jar; jar = shop; await admin('staffSave', { ...s, id: l[0].id, password: undefined, can: ['buy'] }); jar = mine; assert.ok((await admin('load')).book); jar = shop;
+  assert.equal((await admin('staffRemove', { id: l[0].id })).staff.length, 0); jar = mine; assert.equal((await admin('load')).status, 401); jar = shop;
+});
 test('รหัสผ่าน: เปลี่ยน ออกทุกเครื่อง เดารัว ๆ ถูกหยุด และไม่เก็บรหัสตรง ๆ', async () => {
   const old = jar; assert.equal((await admin('password', { old: 'ผิดแน่นอน', password: PASS + 'x' })).status, 403); assert.equal((await admin('password', { old: PASS, password: PASS + 'x' })).status, 200); const now = jar; assert.notEqual(now, old); assert.equal((await admin('load')).status, 200);
   jar = old; assert.equal((await admin('load')).status, 401); jar = now; await admin('logoutAll'); assert.equal((await admin('load')).status, 200);

@@ -25,7 +25,8 @@ export default post(async (b, req) => {
   const f = readForm(b), now = new Date(), who = await whoId(req);
 
   const price = (doc) => {
-    const { S, dump } = open(doc), q = S.quote(f.items, f.form.fulfil, f.form.address && f.form.address.province), brand = S.brand();
+    const { S, dump } = open(doc); if (S.brand().membersOnly && !who) throw new Stop(403, 'member');
+    const q = S.quote(f.items, f.form.fulfil, f.form.address && f.form.address.province), brand = S.brand();
     if (q.bad.length || q.total !== f.total || (f.form.fulfil === 'pickup' && !brand.pickup.on) || !S.payOptions().some((p) => p.id === f.form.pay)) throw new Stop(409, 'changed', { bad: plain(q.bad), total: q.total, shop: publicShop(doc) });
     return { S, dump, q, counted: f.items.some((i) => S.stockOf(S.variant(S.product(i.pid), i.vid)) !== Infinity) };
   };

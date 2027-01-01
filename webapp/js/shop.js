@@ -122,9 +122,14 @@ window.Shop = (function () {
     var v = S.priced(p);
     return '<div class="hit"><h3>' + U.th(p.name) + ' ราคาเท่าไร</h3><p>' + (v.length ? v.map(function (x) { return esc([x.group, x.label].filter(Boolean).join(' ')) + ' ' + baht(x.price) + ' บาท'; }).join('<br>') : 'ร้านอยู่ระหว่างกำหนดราคา กรุณาสอบถามทางแชท') + '</p><a class="link" href="#p-' + p.id + '">ดูสินค้านี้ ' + icon('next', 18) + '</a></div>';
   }
+  // คำตอบที่ร้านตั้งเองในหลังบ้าน มาก่อนคำตอบที่เตรียมไว้
+  function ownReply(q, rules) {
+    var n = norm(q), hit = (rules || S.replies().rules).find(function (r) { return r.a.trim() && r.k.split(',').some(function (k) { k = norm(k); return k.length > 1 && n.indexOf(k) > -1; }); });
+    return hit ? '<div class="hit"><p>' + esc(hit.a.trim()).replace(/\n/g, '<br>') + '</p></div>' : '';
+  }
   // o.quiet = ระหว่างพิมพ์ในกล่องแชท ไม่พบก็เงียบไว้และไม่จดเป็นคำถามที่ยังไม่มีคำตอบ
   function askResult(q, o) {
-    o = o || {}; var max = o.max || 3, named = askedPrices(q); if (named.length) return named.slice(0, max).map(priceHit).join('');
+    o = o || {}; var mine = ownReply(q, o.rules); if (mine) return mine; var max = o.max || 3, named = askedPrices(q); if (named.length) return named.slice(0, max).map(priceHit).join('');
     var hits = ask(q).slice(0, max), prods = search(q).slice(0, 4);
     if (!hits.length && !prods.length) { if (o.quiet) return ''; S.logAsk(q); }
     var html = hits.map(function (f) { return '<div class="hit' + (f.care ? ' care' : '') + '"><h3>' + U.th(f.q) + '</h3><p>' + answer(f) + '</p>' + (f.p && f.p.length === 1 ? '<a class="link" href="#p-' + f.p[0] + '">ดูสินค้านี้ ' + icon('next', 18) + '</a>' : '') + '</div>'; }).join('');
@@ -326,7 +331,7 @@ window.Shop = (function () {
   }
   function field(id, label, input, hint) { return '<div class="f"><label for="' + id + '">' + label + '</label>' + input + (hint ? '<span class="hint">' + hint + '</span>' : '') + '<span class="err" id="e-' + id + '" role="alert"></span></div>'; }
   function checkout() {
-    var lines = S.cart(); if (!lines.length) return cart();
+    var lines = S.cart(); if (!lines.length) return cart(); if (Net.on && S.brand().membersOnly && !window.Member.me()) return window.Member.needed();
     var d = S.get('draftOrder', {}), b = S.brand(), pays = S.payOptions(), v = function (k) { return esc(d[k] || ''); };
     var ful = b.pickup.on && d.fulfil === 'pickup' ? 'pickup' : 'ship', pay = pays.some(function (p) { return p.id === d.pay; }) ? d.pay : pays[0].id;
     return { title: 'ข้อมูลการสั่งซื้อ', html: '<section class="wrap band"><h1 tabindex="-1">ข้อมูลการสั่งซื้อ</h1><form id="co" class="two" novalidate><div><fieldset class="box"><legend>ผู้รับสินค้า</legend><div class="grid2">' +
@@ -368,7 +373,7 @@ window.Shop = (function () {
           if (btn.disabled) return; btn.disabled = true; btn.textContent = 'กำลังส่งคำสั่งซื้อ'; order.id = Net.orderId(order);
           Net.order(order, el.web.value).then(placed, function (x) {
             btn.disabled = false; btn.textContent = 'ยืนยันการสั่งซื้อ'; if (!f.isConnected) return;
-            if (x.message === 'changed') return changed(x.data);
+            if (x.message === 'changed') return changed(x.data); if (x.message === 'member') { window.Member.expired(); return window.App.refresh(); }
             U.dialog({ key: 'fail', title: 'ส่งคำสั่งซื้อไม่สำเร็จ', cls: 'small', body: '<p>' + (x.status === 429 ? 'มีการสั่งซื้อจากเครื่องนี้หลายครั้ง กรุณาลองใหม่ภายหลัง' : 'ติดต่อร้านผ่านเว็บไม่ได้ในขณะนี้') + ' หรือสรุปคำสั่งซื้อแล้วโทรหรือส่งข้อความให้ร้านเองได้</p>', foot: '<button type="button" class="btn ghost" data-hand>สรุปแล้วแจ้งร้านเอง</button><button type="button" class="btn" data-x>กลับไปลองอีกครั้ง</button>',
               init: function (d2, close) { d2.querySelector('[data-hand]').addEventListener('click', function () { close(); placed(S.placeOrder(order).order); }); } });
           });

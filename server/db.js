@@ -1,7 +1,7 @@
 // ที่เก็บข้อมูลร้าน: เอกสาร JSON แยกตามชื่อ เขียนทับได้เฉพาะเมื่อยังไม่มีใครแก้ก่อน (เทียบ etag) ข้อมูลจึงไม่หายเมื่อมีคนสั่งพร้อมกัน
 // เว็บจริงใช้ Vercel Blob แบบส่วนตัว เปิดในเครื่องใช้โฟลเดอร์จาก SHOP_DB
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as blob from '@vercel/blob';
 
@@ -25,6 +25,7 @@ const onBlob = {
       throw e;
     }
   },
+  remove: (name) => blob.del(`${ENV}/${name}`),
 };
 
 const DIR = process.env.SHOP_DB;
@@ -39,6 +40,7 @@ const onDisk = {
     if ((now ? now.etag : null) !== (etag || null)) throw new Conflict();
     mkdirSync(dirname(join(DIR, name)), { recursive: true }); writeFileSync(join(DIR, name), body);
   },
+  async remove(name) { rmSync(join(DIR, name), { force: true }); },
 };
 
 export const ready = !!(DIR || process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
@@ -60,6 +62,7 @@ export async function update(name, fn) {
   throw new Busy();
 }
 
+export const dropFile = (name) => store.remove(name);
 export const readFile = (name) => store.read(name);
 export async function saveFile(name, body, type) {
   try { await store.write(name, body, type, null); } catch (e) { if (!(e instanceof Conflict)) throw e; } // ชื่อมาจากเนื้อไฟล์ มีอยู่แล้วคือไฟล์เดียวกัน

@@ -1,8 +1,9 @@
 // สมาชิกของร้าน: เข้าด้วยเบอร์ อีเมล หรือชื่อผู้ใช้ เก็บรหัสผ่านเป็นค่าแฮชเท่านั้น
 import { createHmac, randomBytes } from 'node:crypto';
-import { read, update } from './db.js';
+import { dropFile, read, update } from './db.js';
+import { keepImage } from './images.js';
 import { good, hashPass, isPass, same } from './auth.js';
-import { Stop, text } from './web.js';
+import { purge, Stop, text } from './web.js';
 import { thai } from './logic.js';
 
 const DAYS = 90, MAX = 5000, DAY_MAX = 80;
@@ -29,7 +30,7 @@ export const phoneOf = (x) => text(x, 20).replace(/\D/g, '').replace(/^66(?=\d{8
 const low = (x, max) => text(x, max).normalize('NFC').toLowerCase();
 // ชื่อผู้ใช้ห้ามเป็นตัวเลขล้วนหรือมี @ จะได้ไม่ปนกับเบอร์และอีเมลของคนอื่น
 function clean(b) {
-  const m = { first: text(b.first, 60), last: text(b.last, 60), phone: phoneOf(b.phone), user: low(b.user, 40), email: low(b.email, 120) };
+  const m = { title: text(b.title, 20), first: text(b.first, 60), last: text(b.last, 60), phone: phoneOf(b.phone), user: low(b.user, 40), email: low(b.email, 120) };
   if (!m.first || !m.last) throw new Stop(400, 'name'); if (!/^0\d{8,9}$/.test(m.phone)) throw new Stop(400, 'phone');
   if (m.user && (!/^[\p{L}\p{M}\p{N}._-]{3,30}$/u.test(m.user) || /^[\d._-]+$/.test(m.user))) throw new Stop(400, 'user');
   if (m.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m.email)) throw new Stop(400, 'email'); return m;
@@ -61,8 +62,16 @@ export const password = (id, old, pass) => { good(pass); return edit(id, (m) => 
 // ร้านตั้งรหัสชั่วคราวให้ลูกค้าที่ลืม เครื่องที่เข้าค้างไว้ออกทั้งหมด
 export const reset = (id, pass) => { const pw = hashPass(good(pass)); return edit(id, (m) => { m.pass = pw; m.v++; }); };
 export const link = (id, g) => edit(id, (m, d) => { if (d.list.some((x) => x.id !== id && x.g === g.sub)) throw new Stop(409, 'google-used'); m.g = g.sub; m.ge = g.email; });
-export const remove = (id) => update('members', (d) => (d ? { ...d, list: d.list.filter((x) => x.id !== id) } : undefined));
+async function drop(photo) { if (!photo) return; try { await dropFile('img/' + photo.slice(2)); } catch (e) { console.error('photo', e.message); } await purge('img-' + photo.slice(2, 34)); }
+export async function remove(id) { let old = ''; await update('members', (d) => { if (!d) return; const m = d.list.find((x) => x.id === id); old = (m && m.photo) || ''; return { ...d, list: d.list.filter((x) => x !== m) }; }); await drop(old); }
+// รูปโปรไฟล์: ส่งค่าว่างเพื่อลบ เปลี่ยนได้วันละ 5 ครั้ง กันพื้นที่เก็บข้อมูลแบบฟรีเต็ม
+export async function photo(m, img) {
+  const day = thai().slice(0, 10), full = (x) => { if (img && x.pd === day && x.pn >= 5) throw new Stop(429, 'photo-slow'); }; full(m);
+  const name = img ? await keepImage(img, 2e5, true) : ''; let old = '', out;
+  try { out = await edit(m.id, (x) => { full(x); old = x.photo || ''; if (name) { x.photo = name; x.pn = x.pd === day ? x.pn + 1 : 1; x.pd = day; } else delete x.photo; }); } catch (e) { await drop(name); throw e; }
+  await drop(old); return out;
+}
 
-export const show = (m) => ({ first: m.first, last: m.last, phone: m.phone, user: m.user, email: m.email, google: m.g ? m.ge || true : '', pass: !!m.pass, addr: m.addr || null });
+export const show = (m) => ({ title: m.title || '', photo: m.photo || '', first: m.first, last: m.last, phone: m.phone, user: m.user, email: m.email, google: m.g ? m.ge || true : '', pass: !!m.pass, addr: m.addr || null });
 // รายชื่อสำหรับหลังบ้าน ไม่มีรหัสผ่าน
-export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: m.first + ' ' + m.last, phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at })) : []);
+export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: m.photo || '', phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at })) : []);

@@ -18,13 +18,14 @@ export default post(async (b, req) => {
     case 'google': {
       limit('goog ' + ip, 20, 15); const g = await google(b), m = await M.byGoogle(g.sub); if (m) return enter(m);
       if (!b.phone) return json({ need: { first: g.first, last: g.last, email: g.email } }); // สมัครครั้งแรก ถามเบอร์ก่อน
-      return enter(await M.add({ first: b.first, last: b.last, phone: b.phone, email: g.email }, g));
+      return enter(await M.add({ title: b.title, first: b.first, last: b.last, phone: b.phone, email: g.email }, g));
     }
   }
   const m = await M.who(req); limit('me ' + m.id, 60, 10);
   switch (b.op) {
     case 'me': return json({ me: M.show(m) });
     case 'save': return json({ me: M.show(await M.save(m.id, b)) });
+    case 'photo': limit('photo ' + ip, 10, 60); limit('photo', 60, 60); return json({ me: M.show(await M.photo(m, b.img)) });
     case 'address': return json({ me: M.show(await M.saveAddress(m.id, b.address)) });
     case 'password': limit('mempass ' + m.id, 8, 15); return enter(await M.password(m.id, b.old, b.password));
     case 'link': return json({ me: M.show(await M.link(m.id, await google(b))) });
@@ -32,4 +33,4 @@ export default post(async (b, req) => {
     case 'orders': { const docs = await Promise.all(months(6).map(read)); return json({ orders: docs.flatMap((d) => (d ? d.list : [])).filter((o) => o.m === m.id).slice(0, 40).map(forCustomer) }); }
   }
   throw new Stop(400, 'op');
-});
+}, 3e5);

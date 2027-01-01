@@ -71,7 +71,7 @@ window.Net = (function () {
     }, function (e) {
       busy = false; clearTimeout(slow);
       if (e.status === 401) { out = true; return again(); }
-      if (e.status && e.status < 500 && e.status !== 429) { queue.splice(0, batch.length); note('<span>บันทึกไม่ได้ ' + (e.status === 413 ? 'ภาพหรือข้อมูลใหญ่เกินไป' : 'ระบบไม่รับข้อมูลนี้') + '</span>', 7000); return load().then(redraw, function () {}); }
+      if (e.status && e.status < 500 && e.status !== 429) { queue.splice(0, batch.length); note('<span>บันทึกไม่ได้ ' + (e.status === 403 ? 'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้' : e.status === 413 ? 'ภาพหรือข้อมูลใหญ่เกินไป' : 'ระบบไม่รับข้อมูลนี้') + '</span>', 7000); return load().then(redraw, function () {}); }
       fails++; note('<span>ยังบันทึกขึ้นเว็บไม่ได้ ระบบจะลองใหม่ให้ กรุณาอย่าเพิ่งปิดหน้านี้</span>', 8000); timer = setTimeout(flush, Math.min(60000, 3000 * fails * fails));
     });
   }
@@ -80,14 +80,18 @@ window.Net = (function () {
   function newest(a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; }
   function adopt(r) {
     Object.assign(files, r.orders); var list = []; Object.keys(files).forEach(function (f) { list = list.concat(files[f]); });
-    shop = r.shop || shop; talks = r.chat || talks; people = r.members || people; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: talks, members: people }));
+    shop = r.shop || shop; talks = r.chat || talks; people = r.members || people; ledger = r.book || ledger; me = r.me || me; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: talks, members: people, book: ledger }));
   }
-  var shop = {}, talks = [], people = [], noted = false;
+  var shop = {}, talks = [], people = [], ledger = {}, me = null, noted = false;
   function load() {
     return admin({ op: 'load', all: all || undefined, notes: !noted }).then(function (r) {
       if (r.notes) { window.OWNER_NOTES = r.notes.notes; window.OWNER_ASK = r.notes.ask; } noted = true; files = {}; adopt(r); return r;
     });
   }
+  // สิทธิ์ของคนที่เข้าหลังบ้านอยู่ หน้าตัวอย่างที่ไม่มีเซิร์ฟเวอร์เห็นได้ทุกหน้า
+  function can(k) { return !on || !me || me.owner || (k !== 'owner' && me.can.indexOf(k) > -1); }
+  function staff(b) { return admin(b); }
+  document.addEventListener('click', function (e) { if (e.target.closest('[data-leave]')) leave(); });
   function older() { all = true; return load().then(redraw); }
   function typing() { var a = document.activeElement; return !!document.querySelector('dialog.dlg') || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
   function redraw() { window.App.brandChanged(); window.App.refresh(); }
@@ -123,19 +127,20 @@ window.Net = (function () {
   var WHY = { pass: 'รหัสผ่านไม่ถูกต้อง', slow: 'ลองหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่', weak: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัว', link: 'ลิงก์นี้ใช้ไปแล้วหรือหมดอายุ' };
   function why(e) { return WHY[e.message] || 'ติดต่อเว็บไม่ได้ กรุณาลองอีกครั้ง'; }
   function pass(id, label, kind, hint) { return '<div class="f"><label for="' + id + '">' + label + '</label><input type="password" id="' + id + '" autocomplete="' + kind + '" maxlength="200">' + (hint ? '<span class="hint">' + hint + '</span>' : '') + '</div>'; }
+  var team = false; // มีทีมงานแล้วจึงถามชื่อผู้ใช้
   function form(kind) {
     var fresh = kind === 'setup';
-    return '<form class="box stack" id="gate" novalidate><input type="text" name="username" autocomplete="username" value="admin" hidden>' + (fresh ? pass('g-new', 'รหัสผ่านใหม่', 'new-password', 'อย่างน้อย 8 ตัว และไม่ซ้ำกับที่ใช้ที่อื่น') + pass('g-two', 'รหัสผ่านใหม่อีกครั้ง', 'new-password') : pass('g-pass', 'รหัสผ่าน', 'current-password')) +
+    return '<form class="box stack" id="gate" novalidate>' + (team && !fresh ? '<div class="f"><label for="g-user">ชื่อผู้ใช้</label><input type="text" id="g-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"><span class="hint">เจ้าของร้านใส่ admin หรือเว้นว่างไว้</span></div>' : '<input type="text" name="username" autocomplete="username" value="admin" hidden>') + (fresh ? pass('g-new', 'รหัสผ่านใหม่', 'new-password', 'อย่างน้อย 8 ตัว และไม่ซ้ำกับที่ใช้ที่อื่น') + pass('g-two', 'รหัสผ่านใหม่อีกครั้ง', 'new-password') : pass('g-pass', 'รหัสผ่าน', 'current-password')) +
       '<label class="ck"><input type="checkbox" id="g-see"><span>แสดงรหัสผ่าน</span></label><p class="err" id="g-err" role="alert"></p><button class="btn wide">' + (fresh ? 'ตั้งรหัสผ่านและเข้าหลังบ้าน' : 'เข้าสู่ระบบ') + '</button></form>';
   }
   function wireForm(root, kind, done) {
     var f = root.querySelector('#gate'), err = root.querySelector('#g-err'), b = f.querySelector('button'), v = function (id) { return root.querySelector(id).value; };
     f.querySelector('input[type=password]').focus();
-    root.querySelector('#g-see').addEventListener('change', function (e) { f.querySelectorAll('[id^=g-]:not(#g-see):not(.err)').forEach(function (i) { i.type = e.target.checked ? 'text' : 'password'; }); });
+    root.querySelector('#g-see').addEventListener('change', function (e) { f.querySelectorAll('[id^=g-]:not(#g-user):not(#g-see):not(.err)').forEach(function (i) { i.type = e.target.checked ? 'text' : 'password'; }); });
     f.addEventListener('submit', function (e) {
       e.preventDefault(); if (b.disabled) return; var p = v(kind === 'setup' ? '#g-new' : '#g-pass');
       err.textContent = kind !== 'setup' ? (p ? '' : 'กรุณาใส่รหัสผ่าน') : p.length < 8 ? WHY.weak : p !== v('#g-two') ? 'รหัสผ่านสองช่องไม่ตรงกัน' : ''; if (err.textContent) return;
-      b.disabled = true; admin(kind === 'setup' ? { op: 'setup', token: token, password: p } : { op: 'login', password: p }).then(function () { token = ''; S.set('owner', true); return done(); }).catch(function (x) { b.disabled = false; err.textContent = why(x); });
+      b.disabled = true; admin(kind === 'setup' ? { op: 'setup', token: token, password: p } : { op: 'login', password: p, name: (root.querySelector('#g-user') || {}).value }).then(function () { token = ''; S.set('owner', true); return done(); }).catch(function (x) { b.disabled = false; err.textContent = why(x); });
     });
   }
   function begin() { return tick().catch(function () { return 0; }).then(function (v) { version = v; return load(); }).then(function () { out = false; watch(); window.App.start(); }); }
@@ -146,7 +151,7 @@ window.Net = (function () {
       var box = root.querySelector('#gate-in');
       function show(text, kind) { box.innerHTML = '<p class="lead2">' + text + '</p>' + (kind ? form(kind) : '<button type="button" class="btn" id="g-re">ลองอีกครั้ง</button>'); if (kind) wireForm(box, kind, begin); else box.querySelector('#g-re').addEventListener('click', function () { location.reload(); }); }
       if (down) return show('ตอนนี้ติดต่อที่เก็บข้อมูลของร้านไม่ได้');
-      admin({ op: 'state', token: token || undefined }).then(function (r) {
+      admin({ op: 'state', token: token || undefined }).then(function (r) { team = !!r.team;
         if (token && r.link) return show(r.set ? 'ตั้งรหัสผ่านใหม่ รหัสเดิมจะใช้ไม่ได้อีก' : 'ตั้งรหัสผ่านสำหรับเข้าหลังบ้าน ใช้ครั้งต่อไปทุกเครื่อง', 'setup');
         if (r.in) return begin();
         if (!r.set) return show('ยังไม่ได้ตั้งรหัสผ่าน กรุณาเปิดลิงก์ตั้งรหัสผ่านที่ได้รับ');
@@ -170,5 +175,5 @@ window.Net = (function () {
       } });
   }
 
-  return { member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { can: can, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

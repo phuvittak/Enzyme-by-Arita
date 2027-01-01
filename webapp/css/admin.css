@@ -83,3 +83,13 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--ink); margin:
   .od, .pe { grid-template-columns: minmax(0, 1fr); } .pe .stage { height: 220px; } .pr1 { grid-template-columns: 54px minmax(0, 1fr) auto; } .pr1 .num { grid-column: 2; text-align: left; } .pr1 .qt { display: none; } .pr1 .st { grid-row: 1; grid-column: 3; } .pr1 .th { grid-row: 1 / 3; } .two2 { grid-template-columns: minmax(0, 1fr) 138px; }
   .vr { grid-template-columns: repeat(3, minmax(0, 1fr)) 44px; } .vr .f:first-child { grid-column: 1 / -1; } .pn { padding: 16px; } .ah .tl, .ah .tl .btn { width: 100%; } .ms { grid-template-columns: 58px minmax(0, 1fr); gap: 14px; } .cmp li { grid-template-columns: 54px minmax(0, 1fr); } .cmp li > :last-child { grid-column: 1 / -1; } .bandl li { grid-template-columns: 112px minmax(0, 1fr); } .ms .th { width: 58px; height: 70px; } .plot { padding-left: 52px; } .plot .grid span { margin-left: 52px; } .xs { left: 52px; } .dlg-f .btn { flex: 1; } .dlg-f .dl { flex-basis: 100%; }
 }
+
+/* รอบสั่งซื้อ บัญชี คำตอบอัตโนมัติ ทีมงาน */
+.tb .r { text-align: right; } .tb .big { font-size: 21px; } .pn .tb th:first-child, .pn .tb td:first-child { padding-left: 0; } .ck small { display: block; color: var(--muted); font-size: 15px; } .pk2 li + li { border-top: 1px solid var(--rule); }
+.rc li { grid-template-columns: minmax(0, 1fr) 130px !important; } .rc input { width: 100%; } .rc .hint { margin: 0; display: block; } .h2o { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .tmr { grid-template-columns: 220px minmax(0, 1fr) !important; }
+.rule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--rule); } .rule label { display: grid; gap: 6px; } .rule .link { margin-top: 26px; } #rules { margin-bottom: 16px; } fieldset { border: 0; padding: 0; margin: 0; }
+.outb { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit; font-weight: 500; text-align: left; white-space: nowrap; }
+@media (max-width: 720px) { .rule { grid-template-columns: minmax(0, 1fr); } .rule .link { margin: 0; } .tmr { grid-template-columns: minmax(0, 1fr) !important; } }
+.who { display: flex; align-items: center; gap: 10px; } .who img { border-radius: 50%; object-fit: cover; }
+.ck input:checked + span { text-decoration: none; color: inherit; } .cks:not(.pk2) .ck [data-q]:checked + span { text-decoration: line-through; color: var(--muted); }
+.chips.cw:not(#x) { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; } .chips.cw + .hint { margin-top: 12px; } .pk2 { margin-top: 10px; } .pk2 .ck { padding: 10px 0; }

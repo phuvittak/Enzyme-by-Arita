@@ -5,7 +5,8 @@ window.Member = (function () {
   var S = window.Store, U = window.UI, Net = window.Net, esc = U.esc, icon = U.icon, live = Net.on;
   var ticket = null; // ใบยืนยันจาก Google ระหว่างรอกรอกเบอร์โทร อยู่ในหน่วยความจำเท่านั้น
   function me() { return S.get('member', null); }
-  function full(m) { return (m.first + ' ' + m.last).trim(); }
+  function full(m) { return ((m.title || '') + m.first + ' ' + m.last).trim(); }
+  function face(m) { return m.photo ? '<img src="' + esc(m.photo) + '" alt="">' : esc((/[A-Za-z0-9\u0E01-\u0E2E]/.exec(m.first) || ['ส'])[0].toUpperCase()); }
   function phone(p) { return p.length === 10 ? p.slice(0, 3) + '-' + p.slice(3, 6) + '-' + p.slice(6) : p; }
   function keep(m) {
     var was = me(); S.set('member', m);
@@ -23,7 +24,8 @@ window.Member = (function () {
   function demo(b) {
     var m = me() || { first: 'สมใจ', last: 'ตัวอย่าง', phone: '0812345678', user: '', email: '', google: '', pass: true, addr: null };
     if (b.op === 'google') return Promise.resolve(b.phone ? { me: Object.assign(m, { first: b.first, last: b.last, phone: b.phone, email: 'somjai@example.com', google: 'somjai@example.com', pass: false }) } : { need: { first: 'สมใจ', last: 'ตัวอย่าง', email: 'somjai@example.com' } });
-    ['first', 'last', 'phone', 'user', 'email'].forEach(function (k) { if (b[k] != null) m[k] = k === 'phone' ? b[k].replace(/\D/g, '') : b[k]; }); return Promise.resolve({ me: m, orders: [] });
+    if (b.op === 'photo') { m.photo = b.img; return Promise.resolve({ me: m }); }
+    ['title', 'first', 'last', 'phone', 'user', 'email'].forEach(function (k) { if (b[k] != null) m[k] = k === 'phone' ? b[k].replace(/\D/g, '') : b[k]; }); return Promise.resolve({ me: m, orders: [] });
   }
   function ask(b) { return (live ? Net.member(b) : demo(b)).catch(function (e) { if (e.status === 401 && me()) { forget(); U.toast('<span>กรุณาเข้าสู่ระบบอีกครั้ง</span>'); window.App.go('login'); } throw e; }); }
   function welcome(r, text) { ticket = null; keep(r.me); U.toast(icon('check') + '<span>' + text + '</span>'); window.App.go(S.cart().length ? 'cart' : 'home'); }
@@ -36,7 +38,7 @@ window.Member = (function () {
   function button() {
     var m = me();
     if (!m) return '<div class="mb"><a class="btn ghost sm" href="#login">เข้าสู่ระบบ</a><a class="btn sm reg" href="#register">สมัครสมาชิก</a><a class="ib sign" href="#login" aria-label="เข้าสู่ระบบ">' + icon('user', 27) + '<span>เข้าสู่ระบบ</span></a></div>';
-    return '<div class="mb in"><button type="button" class="av" data-me aria-expanded="false" aria-controls="me-menu" aria-label="บัญชีของ ' + esc(full(m)) + '">' + esc((/[A-Za-z0-9\u0E01-\u0E2E]/.exec(m.first) || ['ส'])[0].toUpperCase()) + '</button><div class="mm" id="me-menu" hidden><p><b>' + esc(full(m)) + '</b><small>' + esc(phone(m.phone)) + '</small></p><a href="#account">' + icon('user', 20) + 'บัญชีของฉัน</a><a href="#track">' + icon('bill', 20) + 'ติดตามคำสั่งซื้อ</a><button type="button" data-out>' + icon('back', 20) + 'ออกจากระบบ</button></div></div>';
+    return '<div class="mb in"><button type="button" class="av" data-me aria-expanded="false" aria-controls="me-menu" aria-label="บัญชีของ ' + esc(full(m)) + '">' + face(m) + '</button><div class="mm" id="me-menu" hidden><p><b>' + esc(full(m)) + '</b><small>' + esc(phone(m.phone)) + '</small></p><a href="#account">' + icon('user', 20) + 'บัญชีของฉัน</a><a href="#track">' + icon('bill', 20) + 'ติดตามคำสั่งซื้อ</a><button type="button" data-out>' + icon('back', 20) + 'ออกจากระบบ</button></div></div>';
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-me]'), menu = document.getElementById('me-menu');
@@ -71,20 +73,44 @@ window.Member = (function () {
   // ---------- ฟอร์ม ----------
   function f(id, label, type, val, more, hint) { return '<div class="f"><label for="' + id + '">' + label + '</label><input type="' + type + '" id="' + id + '" value="' + esc(val || '') + '" ' + (more || '') + '>' + (hint ? '<span class="hint">' + hint + '</span>' : '') + '</div>'; }
   function pass(id, label, kind, hint) { return f(id, label, 'password', '', live ? 'autocomplete="' + kind + '" maxlength="200"' : 'disabled placeholder="แบบตัวอย่าง ไม่ต้องกรอก"', hint); }
-  function names(p, m) { return '<div class="grid2">' + f(p + 'first', 'ชื่อ', 'text', m.first, 'autocomplete="given-name" maxlength="60"') + f(p + 'last', 'นามสกุล', 'text', m.last, 'autocomplete="family-name" maxlength="60"') + '</div>' + f(p + 'phone', 'เบอร์โทรศัพท์', 'tel', m.phone, 'autocomplete="tel" inputmode="tel" maxlength="16"'); }
+  // คำนำหน้า เลือกจากรายการหรือพิมพ์เอง เช่น ดร.
+  var TITLES = ['นาย', 'นาง', 'นางสาว'];
+  function titles(p, m) {
+    var t = m.title || '', own = t && TITLES.indexOf(t) < 0;
+    return '<div class="grid2"><div class="f"><label for="' + p + 'pick">คำนำหน้า</label><select id="' + p + 'pick" data-title="' + p + 'title"><option value="">เลือกคำนำหน้า</option>' + TITLES.map(function (x) { return '<option' + (x === t ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '<option value="+"' + (own ? ' selected' : '') + '>อื่น ๆ</option></select></div><div class="f"' + (own ? '' : ' hidden') + '><label for="' + p + 'title">พิมพ์คำนำหน้า</label><input type="text" id="' + p + 'title" value="' + esc(t) + '" maxlength="20" autocomplete="honorific-prefix"></div></div>';
+  }
+  document.addEventListener('change', function (e) { var k = e.target.dataset && e.target.dataset.title, i = k && document.getElementById(k); if (!i) return; var own = e.target.value === '+'; i.value = own ? '' : e.target.value; i.parentNode.hidden = !own; if (own) i.focus(); });
+
+  // ---------- รูปโปรไฟล์ ----------
+  // ตัดเป็นสี่เหลี่ยมจัตุรัสกลางภาพและย่อก่อนส่ง ไฟล์จึงเล็กและไม่มีข้อมูลตำแหน่งที่ถ่ายติดไป
+  function square(im) {
+    var n = Math.min(im.width, im.height), c = document.createElement('canvas'), g; c.width = c.height = 320; g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 320, 320);
+    g.drawImage(im, (im.width - n) / 2, (im.height - n) / 2, n, n, 0, 0, 320, 320); var o = c.toDataURL('image/webp', .85); return o.indexOf('data:image/webp') === 0 ? o : c.toDataURL('image/jpeg', .85);
+  }
+  var shot = ''; // รูปที่เลือกไว้ตอนสมัคร ส่งหลังสมัครสำเร็จ
+  function photoBox(m) { return '<div class="ph"><span class="av big">' + (m.first || m.photo ? face(m) : icon('user', 40)) + '</span><div><label class="btn ghost sm up">' + icon('camera', 20) + (m.photo ? 'เปลี่ยนรูป' : 'ใส่รูปโปรไฟล์') + '<input type="file" class="vh" data-photo accept="image/png,image/jpeg,image/webp"></label><button type="button" class="link" data-nophoto' + (m.photo ? '' : ' hidden') + '>ลบรูป</button><span class="hint">ไม่บังคับ ร้านเห็นรูปนี้ด้วย</span><p class="err pherr" role="alert"></p></div></div>'; }
+  function wirePhoto(root, set) {
+    var box = root.querySelector('.ph'), err = box.querySelector('.err'), rm = box.querySelector('[data-nophoto]'), img = box.querySelector('.av');
+    function show(src) { img.innerHTML = src ? '<img src="' + esc(src) + '" alt="">' : icon('user', 40); rm.hidden = !src; }
+    box.querySelector('[data-photo]').addEventListener('change', function (e) { var fl = e.target.files[0]; e.target.value = ''; if (!fl) return; err.textContent = ''; U.openImage(fl, function (im, bad) { if (im) set(square(im), show, err); else err.textContent = bad; }); });
+    rm.addEventListener('click', function () { err.textContent = ''; set('', show, err); });
+  }
+  function joined(r) { var p = shot; shot = ''; if (!p) return welcome(r, 'สมัครสมาชิกแล้ว'); keep(r.me); ask({ op: 'photo', img: p }).then(function (x) { welcome(x, 'สมัครสมาชิกแล้ว'); }, function () { welcome(r, 'สมัครสมาชิกแล้ว แต่ยังบันทึกรูปไม่ได้ ใส่ใหม่ได้ที่บัญชีของฉัน'); }); }
+  function pickShot(root) { shot = ''; wirePhoto(root, function (p, show) { shot = p; show(p); }); }
+  function names(p, m) { return titles(p, m) + '<div class="grid2">' + f(p + 'first', 'ชื่อ', 'text', m.first, 'autocomplete="given-name" maxlength="60"') + f(p + 'last', 'นามสกุล', 'text', m.last, 'autocomplete="family-name" maxlength="60"') + '</div>' + f(p + 'phone', 'เบอร์โทรศัพท์', 'tel', m.phone, 'autocomplete="tel" inputmode="tel" maxlength="16"'); }
   function extra(p, m) { return f(p + 'user', 'ชื่อผู้ใช้ (ไม่บังคับ)', 'text', m.user, 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"', 'ใช้เข้าสู่ระบบแทนเบอร์โทรได้') + f(p + 'email', 'อีเมล (ไม่บังคับ)', 'email', m.email, 'autocomplete="email" maxlength="120"'); }
   function see() { return live ? '<label class="ck"><input type="checkbox" data-see><span>แสดงรหัสผ่าน</span></label>' : ''; }
   function page(title, lead, body) { return '<section class="wrap band sg"><div class="sgc"><h1 tabindex="-1">' + title + '</h1><p>' + lead + '</p>' + body + '</div></section>'; }
   function form(inner, go, id) { return '<form' + (id ? ' id="' + id + '"' : '') + ' novalidate>' + inner + '<p class="err" role="alert"' + (id ? '' : ' id="m-err"') + '></p><button class="btn wide">' + go + '</button></form>'; }
   function wire(fm, make, done) {
-    var b = fm.querySelector('button.btn'), err = fm.querySelector('.err'), s = fm.querySelector('[data-see]');
+    var b = fm.querySelector('button.btn'), err = fm.querySelector('.err:not(.pherr)'), s = fm.querySelector('[data-see]');
     if (s) s.addEventListener('change', function () { fm.querySelectorAll('[autocomplete$=password]').forEach(function (i) { i.type = s.checked ? 'text' : 'password'; }); });
     fm.addEventListener('submit', function (e) {
       e.preventDefault(); if (b.disabled) return; var o = make(function (id) { var x = fm.querySelector('#' + id); return x ? x.value.trim() : ''; }); err.textContent = typeof o === 'string' ? o : ''; if (typeof o === 'string') return;
       b.disabled = true; ask(o).then(function (r) { b.disabled = false; done(r); }, function (x) { b.disabled = false; err.textContent = why(x); });
     });
   }
-  function check(v, p) { return !v(p + 'first') || !v(p + 'last') ? WHY.name : !/^(0|66)\d{8,9}$/.test(v(p + 'phone').replace(/\D/g, '')) ? WHY.phone : ''; }
+  function check(v, p) { return !v(p + 'title') ? 'กรุณาเลือกคำนำหน้า' : !v(p + 'first') || !v(p + 'last') ? WHY.name : !/^(0|66)\d{8,9}$/.test(v(p + 'phone').replace(/\D/g, '')) ? WHY.phone : ''; }
 
   function login() {
     if (me()) return account();
@@ -93,21 +119,24 @@ window.Member = (function () {
   }
   function register() {
     if (me()) return account(); var t = ticket, m = t ? t.need : live ? {} : { first: 'สมใจ', last: 'ตัวอย่าง', phone: '081-234-5678' };
-    if (t) return { title: 'สมัครสมาชิก', html: page('อีกขั้นเดียว', 'เชื่อมกับ Google แล้ว' + (m.email ? ' (' + esc(m.email) + ')' : '') + ' กรอกเบอร์โทรศัพท์เพื่อให้ร้านติดต่อเรื่องจัดส่ง', form(names('rg-', m), 'สมัครสมาชิก') + '<p class="alt"><button type="button" class="link" data-nog>ใช้วิธีอื่น</button></p>' + NOTE),
-      after: function (root) { root.querySelector('#rg-phone').focus(); root.querySelector('[data-nog]').addEventListener('click', function () { ticket = null; window.App.refresh(); }); wire(root.querySelector('form'), function (v) { return check(v, 'rg-') || { op: 'google', credential: t.c, first: v('rg-first'), last: v('rg-last'), phone: v('rg-phone') }; }, function (r) { welcome(r, 'สมัครสมาชิกแล้ว'); }); } };
-    return { title: 'สมัครสมาชิก', html: page('สมัครสมาชิก', 'กรอกชื่อ นามสกุล เบอร์โทรศัพท์ และตั้งรหัสผ่านเอง', googleBox() + form(names('rg-', m) + pass('rg-pass', 'ตั้งรหัสผ่าน', 'new-password', 'อย่างน้อย 8 ตัว') + see() + extra('rg-', m), 'สมัครสมาชิก') + '<p class="alt">มีบัญชีแล้ว <a class="link" href="#login">เข้าสู่ระบบ</a></p>' + NOTE),
-      after: function (root) { withGoogle(root); wire(root.querySelector('form'), function (v) { var p = root.querySelector('#rg-pass').value; return check(v, 'rg-') || (live && p.length < 8 ? WHY.weak : { op: 'register', first: v('rg-first'), last: v('rg-last'), phone: v('rg-phone'), user: v('rg-user'), email: v('rg-email'), password: p }); }, function (r) { welcome(r, 'สมัครสมาชิกแล้ว'); }); } };
+    if (t) return { title: 'สมัครสมาชิก', html: page('อีกขั้นเดียว', 'เชื่อมกับ Google แล้ว' + (m.email ? ' (' + esc(m.email) + ')' : '') + ' กรอกเบอร์โทรศัพท์เพื่อให้ร้านติดต่อเรื่องจัดส่ง', form(photoBox({}) + names('rg-', m), 'สมัครสมาชิก') + '<p class="alt"><button type="button" class="link" data-nog>ใช้วิธีอื่น</button></p>' + NOTE),
+      after: function (root) { root.querySelector('#rg-pick').focus(); pickShot(root); root.querySelector('[data-nog]').addEventListener('click', function () { ticket = null; window.App.refresh(); }); wire(root.querySelector('form'), function (v) { return check(v, 'rg-') || { op: 'google', credential: t.c, title: v('rg-title'), first: v('rg-first'), last: v('rg-last'), phone: v('rg-phone') }; }, joined); } };
+    return { title: 'สมัครสมาชิก', html: page('สมัครสมาชิก', 'กรอกคำนำหน้า ชื่อ นามสกุล เบอร์โทรศัพท์ และตั้งรหัสผ่านเอง', googleBox() + form(photoBox({}) + names('rg-', m) + pass('rg-pass', 'ตั้งรหัสผ่าน', 'new-password', 'อย่างน้อย 8 ตัว') + see() + extra('rg-', m), 'สมัครสมาชิก') + '<p class="alt">มีบัญชีแล้ว <a class="link" href="#login">เข้าสู่ระบบ</a></p>' + NOTE),
+      after: function (root) { withGoogle(root); pickShot(root); wire(root.querySelector('form'), function (v) { var p = root.querySelector('#rg-pass').value; return check(v, 'rg-') || (live && p.length < 8 ? WHY.weak : { op: 'register', title: v('rg-title'), first: v('rg-first'), last: v('rg-last'), phone: v('rg-phone'), user: v('rg-user'), email: v('rg-email'), password: p }); }, joined); } };
   }
+  // ร้านเปิดให้เฉพาะสมาชิกสั่งซื้อ ของในตะกร้ายังอยู่ เข้าสู่ระบบแล้วกลับมาสั่งต่อได้
+  function needed() { return { title: 'เข้าสู่ระบบก่อนสั่งซื้อ', html: page('เข้าสู่ระบบก่อนสั่งซื้อ', 'ร้านรับคำสั่งซื้อจากสมาชิก สินค้าในตะกร้ายังอยู่ครบ', '<div class="stack" style="margin-top:22px"><a class="btn wide" href="#login">เข้าสู่ระบบ</a><a class="btn ghost wide" href="#register">สมัครสมาชิก</a></div>') }; }
   var NOTE = '<p class="alt small muted">ร้านใช้ข้อมูลนี้เพื่อจัดส่งและติดต่อเรื่องคำสั่งซื้อ <a href="#privacy">ความเป็นส่วนตัว</a></p>';
   function account() {
     var m = me(); if (!m) return login(); var a = m.addr;
-    return { title: 'บัญชีของฉัน', html: page('บัญชีของฉัน', 'ชื่อ เบอร์โทร และที่อยู่ เติมให้เองเมื่อสั่งซื้อ', form(names('ac-', { first: m.first, last: m.last, phone: phone(m.phone) }) + extra('ac-', m), 'บันทึก') +
+    return { title: 'บัญชีของฉัน', html: page('บัญชีของฉัน', 'ชื่อ เบอร์โทร และที่อยู่ เติมให้เองเมื่อสั่งซื้อ', photoBox(m) + form(names('ac-', { title: m.title, first: m.first, last: m.last, phone: phone(m.phone) }) + extra('ac-', m), 'บันทึก') +
       '<h2>ที่อยู่จัดส่งล่าสุด</h2><p>' + (a ? esc([a.detail, a.subdistrict, a.district, a.province, a.zip].filter(Boolean).join(' ')) : 'ระบบจำให้เมื่อสั่งซื้อครั้งแรก') + '</p>' +
       '<h2>' + (m.pass ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน') + '</h2>' + form((m.pass ? pass('pw-old', 'รหัสผ่านเดิม', 'current-password') : '') + pass('pw-new', 'รหัสผ่านใหม่', 'new-password', 'อย่างน้อย 8 ตัว') + see(), 'บันทึกรหัสผ่าน', 'pw') +
       (m.google ? '<h2>บัญชี Google</h2><p>เชื่อมแล้ว' + (m.google === true ? '' : ' ' + esc(m.google)) + '</p>' : googleBox() ? '<h2>เชื่อมกับ Google</h2><div class="solo">' + googleBox() + '</div><p class="err" id="g-err2" role="alert"></p>' : '') +
       '<p class="alt end2"><a class="link" href="#track">ติดตามคำสั่งซื้อ</a><button type="button" class="link" data-out>ออกจากระบบ</button><button type="button" class="link dl" data-gone>ลบบัญชี</button></p>'),
       after: function (root) {
-        wire(root.querySelector('form'), function (v) { return check(v, 'ac-') || { op: 'save', first: v('ac-first'), last: v('ac-last'), phone: v('ac-phone'), user: v('ac-user'), email: v('ac-email') }; }, function (r) { keep(r.me); U.toast(icon('check') + '<span>บันทึกแล้ว</span>'); });
+        wirePhoto(root, function (p, show, err) { ask({ op: 'photo', img: p }).then(function (r) { keep(r.me); show(r.me.photo); U.toast(icon('check') + '<span>' + (p ? 'เปลี่ยนรูปแล้ว' : 'ลบรูปแล้ว') + '</span>'); }, function (e) { err.textContent = e.message === 'photo-slow' ? 'วันนี้เปลี่ยนรูปครบ 5 ครั้งแล้ว กรุณาลองใหม่พรุ่งนี้' : why(e); }); });
+        wire(root.querySelector('form'), function (v) { return check(v, 'ac-') || { op: 'save', title: v('ac-title'), first: v('ac-first'), last: v('ac-last'), phone: v('ac-phone'), user: v('ac-user'), email: v('ac-email') }; }, function (r) { keep(r.me); U.toast(icon('check') + '<span>บันทึกแล้ว</span>'); });
         wire(root.querySelector('#pw'), function () { var o = root.querySelector('#pw-old'), n = root.querySelector('#pw-new').value; return live && n.length < 8 ? WHY.weak : { op: 'password', old: o ? o.value : '', password: n }; }, function (r) { keep(r.me); window.App.refresh(); U.toast(icon('check') + '<span>เปลี่ยนรหัสผ่านแล้ว</span>'); });
         if (!m.google) wireGoogle(root, function (c) { ask(live ? { op: 'link', credential: c } : { op: 'google', phone: m.phone, first: m.first, last: m.last }).then(function (r) { keep(r.me); window.App.refresh(); U.toast(icon('check') + '<span>เชื่อมกับ Google แล้ว</span>'); }, function (e) { root.querySelector('#g-err2').textContent = why(e); }); });
         root.querySelector('[data-gone]').addEventListener('click', function () { U.confirm({ title: 'ลบบัญชีนี้', text: 'ชื่อ เบอร์โทร และที่อยู่ในบัญชีจะถูกลบและกู้คืนไม่ได้ คำสั่งซื้อที่ส่งให้ร้านแล้วยังอยู่กับร้าน', yes: 'ลบบัญชี', danger: true }).then(function (y) { if (y) ask({ op: 'remove' }).then(function () { forget(); U.toast(icon('check') + '<span>ลบบัญชีแล้ว</span>'); window.App.go('home'); }, function (e) { U.toast('<span>' + why(e) + '</span>'); }); }); });
@@ -117,11 +146,11 @@ window.Member = (function () {
   function privacy() {
     var b = S.brand();
     return { title: 'ความเป็นส่วนตัว', html: '<section class="wrap band"><div class="sgc" style="max-width:680px"><h1 tabindex="-1">ความเป็นส่วนตัว</h1>' + [
-      ['ข้อมูลที่ร้านเก็บ', 'ชื่อ นามสกุล เบอร์โทรศัพท์ ที่อยู่จัดส่ง รายการสั่งซื้อ และข้อความหรือรูปที่ส่งในแชท สมาชิกเพิ่มชื่อผู้ใช้และอีเมลได้ รหัสผ่านเก็บแบบเข้ารหัส ร้านเปิดดูไม่ได้'],
+      ['ข้อมูลที่ร้านเก็บ', 'คำนำหน้า ชื่อ นามสกุล เบอร์โทรศัพท์ ที่อยู่จัดส่ง รายการสั่งซื้อ และข้อความหรือรูปที่ส่งในแชท สมาชิกเพิ่มรูปโปรไฟล์ ชื่อผู้ใช้ และอีเมลได้ รหัสผ่านเก็บแบบเข้ารหัส ร้านเปิดดูไม่ได้'],
       ['ใช้ทำอะไร', 'ใช้จัดส่งสินค้า ตอบคำถาม และติดต่อเรื่องคำสั่งซื้อ ร้านไม่ขายข้อมูลให้ผู้อื่น และส่งชื่อ เบอร์ ที่อยู่ให้บริษัทขนส่งเท่าที่จำเป็น'],
       ['เข้าสู่ระบบด้วย Google', 'ร้านได้รับเฉพาะชื่อและอีเมลจาก Google ไม่เห็นรหัสผ่านและไม่เข้าถึงข้อมูลอื่นในบัญชี'],
       ['ขอดูหรือลบข้อมูล', 'ลบบัญชีได้เองที่หน้าบัญชีของฉัน ส่วนคำสั่งซื้อและแชท แจ้งร้านให้ลบได้' + (b.phone ? ' ทางแชทหรือโทร ' + b.phone : ' ทางแชท')]
     ].map(function (x) { return '<h2 style="font-size:23px;margin:26px 0 4px">' + x[0] + '</h2><p>' + U.th(x[1]) + '</p>'; }).join('') + '</div></section>' };
   }
-  return { me: me, full: full, button: button, login: login, register: register, account: account, privacy: privacy, orders: orders, placed: placed };
+  return { needed: needed, expired: function () { S.drop('member'); window.App.brandChanged(); }, me: me, full: full, button: button, login: login, register: register, account: account, privacy: privacy, orders: orders, placed: placed };
 })();

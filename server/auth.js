@@ -5,13 +5,13 @@ import { read, update } from './db.js';
 import { Stop } from './web.js';
 
 const DAYS = 30, sha = (s) => createHash('sha256').update(s).digest('hex');
-const same = (a, b) => { a = Buffer.from(a); b = Buffer.from(b); return a.length === b.length && timingSafeEqual(a, b); };
+export const same = (a, b) => { a = Buffer.from(a); b = Buffer.from(b); return a.length === b.length && timingSafeEqual(a, b); };
 const key = () => randomBytes(32).toString('base64url');
 const SETUP = JSON.parse(readFileSync(process.env.SHOP_SETUP || new URL('./setup.json', import.meta.url), 'utf8'));
 
-const hashPass = (p) => { const salt = randomBytes(16).toString('hex'); return { salt, hash: scryptSync(p, salt, 64).toString('hex') }; };
-const isPass = (p, x) => typeof p === 'string' && !!x && same(scryptSync(p.slice(0, 200), x.salt, 64), Buffer.from(x.hash, 'hex'));
-function good(p) { if (typeof p !== 'string' || p.length < 8 || p.length > 200) throw new Stop(400, 'weak'); return p; }
+export const hashPass = (p) => { const salt = randomBytes(16).toString('hex'); return { salt, hash: scryptSync(p, salt, 64).toString('hex') }; };
+export const isPass = (p, x) => typeof p === 'string' && !!x && same(scryptSync(p.slice(0, 200), x.salt, 64), Buffer.from(x.hash, 'hex'));
+export function good(p) { if (typeof p !== 'string' || p.length < 8 || p.length > 200) throw new Stop(400, 'weak'); return p; }
 
 // จำค่าไว้สั้น ๆ ไม่ต้องอ่านที่เก็บทุกครั้ง ออกจากระบบทุกเครื่องจึงมีผลภายใน 1 นาที
 let memo = null;

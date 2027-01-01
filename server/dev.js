@@ -10,7 +10,7 @@ const conf = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')), cache 
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' };
 // จำลองการล้างแคชตาม tag ของ Vercel
 globalThis[Symbol.for('@vercel/request-context')] = { get: () => ({ purge: { dangerouslyDeleteByTag: async (tags) => { for (const [k, v] of cache) if ([].concat(tags).includes(v.tag)) cache.delete(k); } } }) };
-const apis = Object.fromEntries(await Promise.all(['published', 'tick', 'img', 'order', 'track', 'admin', 'chat'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
+const apis = Object.fromEntries(await Promise.all(['published', 'tick', 'img', 'order', 'track', 'admin', 'chat', 'member'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
 const match = (src, path) => { const m = new RegExp('^' + src.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$').exec(path); return m && (m.groups || {}); };
 
 createServer(async (req, res) => {

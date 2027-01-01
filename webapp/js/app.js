@@ -7,7 +7,7 @@ window.App = (function () {
 
   function hash() { try { return decodeURIComponent(location.hash.slice(1)); } catch (e) { return ''; } }
 
-  var PAGES = { cart: Shop.cart, checkout: Shop.checkout, track: Shop.track, help: Shop.help, contact: Shop.help };
+  var PAGES = { cart: Shop.cart, checkout: Shop.checkout, cats: Shop.catPage, login: window.Member.login, register: window.Member.register, account: window.Member.account, privacy: window.Member.privacy, track: Shop.track, help: Shop.help, contact: Shop.help };
   // เว็บจริงต้องเข้าสู่ระบบก่อน หน้าเข้าสู่ระบบใช้โครงเดียวกับหน้าร้าน
   function locked(h) { return Net.on && !S.inside() && /^admin(-|$)/.test(h); }
   function view(h) {
@@ -27,23 +27,19 @@ window.App = (function () {
   }
 
   // ---------- โครงหน้า ----------
-  var NAV = [['shop', 'สินค้า'], ['help', 'ถาม-ตอบ'], ['track', 'คำสั่งซื้อ']];
-  function section(h) { return !h || h === 'home' ? 'home' : /^(shop|p-)/.test(h) ? 'shop' : /^(cart|checkout)/.test(h) ? 'cart' : /^(track|order)/.test(h) ? 'track' : /^(help|contact)/.test(h) ? 'help' : ''; }
+  var NAV = [['home', 'หน้าแรก'], ['shop', 'สินค้า'], ['cats', 'หมวดหมู่'], ['track', 'ติดตามคำสั่งซื้อ']];
+  function section(h) { return !h || h === 'home' ? 'home' : /^(shop|p-)/.test(h) ? 'shop' : h === 'cats' ? 'cats' : /^(cart|checkout)/.test(h) ? 'cart' : /^(track|order)/.test(h) ? 'track' : /^(help|contact)/.test(h) ? 'help' : ''; }
   function shell() {
     var b = S.brand(), n = S.cartCount() || '';
     if (mode === 'admin') { top.innerHTML = Admin.head(); bottom.innerHTML = ''; return; }
     top.innerHTML = (b.draft ? '<div class="draft"><div class="wrap"><span>ฉบับร่าง<span class="lg"> ชื่อร้านและโลโก้เป็นแบบชั่วคราว</span></span><a href="#admin-brand">ตั้งชื่อร้าน</a></div></div>' : '') +
-      '<header class="top"><div class="wrap"><a class="logo" href="#home">' + U.mark(b, b.logo ? 54 : 40) + '<span>' + esc(b.name) + '</span></a><nav aria-label="เมนูหลัก">' + NAV.map(function (x) { return '<a href="#' + x[0] + '" data-nav="' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</nav><div class="tools"><button type="button" class="ib" data-gosearch aria-label="ค้นหาสินค้า">' + icon('search', 25) + '</button><a class="ib" href="#cart" aria-label="ตะกร้า"><span>' + icon('cart', 26) + '</span><span class="cnt" data-count>' + n + '</span></a></div></div></header>';
+      '<header class="top"><div class="wrap"><a class="logo" href="#home">' + U.mark(b, b.logo ? 54 : 40) + '<span>' + esc(b.name) + '</span></a><nav aria-label="เมนูหลัก">' + NAV.map(function (x) { return '<a href="#' + x[0] + '" data-nav="' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</nav><div class="tools"><a class="ib" href="#cart" aria-label="ตะกร้า"><span>' + icon('cart', 27) + '</span><span class="cnt" data-count>' + n + '</span></a>' + window.Member.button() + '</div></div></header>';
     var c = Shop.contacts(b);
-    bottom.innerHTML = '<footer class="foot"><div class="wrap"><div><a class="logo" href="#home">' + U.mark(b, b.logo ? 72 : 46) + '<span>' + esc(b.name) + '</span></a>' + (b.tagline ? '<p style="margin-top:10px">' + esc(b.tagline) + '</p>' : '') + '</div>' +
-      '<nav aria-label="หมวดสินค้า"><h3>หมวดสินค้า</h3><ul>' + window.CATS.map(function (x) { return '<li><a href="#shop-' + x.id + '">' + esc(x.name) + '</a></li>'; }).join('') + '</ul></nav>' +
-      '<div><h3>ติดต่อร้าน</h3><ul>' + (c.length ? c.map(function (x) { var t = icon(x.i, 20) + '<span class="ct">' + esc(x.text) + '</span>'; return '<li>' + (x.href ? '<a href="' + esc(x.href) + '"' + (/^https/.test(x.href) ? ' target="_blank" rel="noopener"' : '') + '>' + t + '</a>' : '<span>' + t + '</span>') + '</li>'; }).join('') : '<li><span>อยู่ระหว่างเตรียมช่องทางติดต่อ</span></li>') + '</ul></div>' +
-      '<div class="end"><span>' + U.th('ผลิตภัณฑ์เสริมอาหารไม่มีผลในการป้องกัน หรือรักษาโรค') + '</span>' + (!Net.on || S.get('owner') ? '<a href="#admin">หลังบ้านสำหรับร้าน</a>' : '') + '</div></div></footer>' +
-      '<nav class="tabs" aria-label="เมนูล่าง">' + [['home', 'home', 'หน้าแรก'], ['shop', 'shelf', 'สินค้า'], ['', 'chat', 'แชท'], ['track', 'bill', 'คำสั่งซื้อ'], ['cart', 'cart', 'ตะกร้า']].map(function (x) {
-        var t = icon(x[1], 25) + (x[0] === 'cart' ? '<span class="cnt" data-count>' + n + '</span>' : '') + '<span>' + x[2] + '</span>';
-        return x[0] ? '<a href="#' + x[0] + '" data-nav="' + x[0] + '">' + t + '</a>' : '<button type="button" data-chat="" aria-haspopup="dialog">' + t + '</button>';
-      }).join('') + '</nav><button type="button" class="fab" data-chat="" aria-haspopup="dialog">' + icon('chat', 25) + 'สอบถามร้าน</button>';
-    chatDot();
+    bottom.innerHTML = '<footer class="foot"><div class="stripe" aria-hidden="true"></div><div class="wrap"><div><a class="logo" href="#home">' + U.mark(b, b.logo ? 72 : 46) + '<span>' + esc(b.name) + '</span></a>' + (b.tagline ? '<p style="margin:10px 0">' + esc(b.tagline) + '</p>' : '') + '<ul>' + c.map(function (x) { var t = icon(x.i, 20) + '<span class="ct">' + esc(x.text) + '</span>'; return '<li>' + (x.href ? '<a href="' + esc(x.href) + '">' + t + '</a>' : '<span>' + t + '</span>') + '</li>'; }).join('') + '</ul></div>' +
+      '<nav aria-label="เมนูท้ายเว็บ"><h3>เมนู</h3><ul>' + NAV.map(function (x) { return '<li><a href="#' + x[0] + '">' + x[1] + '</a></li>'; }).join('') + '<li><a href="#cart">ตะกร้า</a></li></ul></nav>' +
+      '<nav aria-label="ช่วยเหลือ"><h3>ช่วยเหลือ</h3><ul><li><a href="#help">คำถามที่พบบ่อย</a></li><li><button type="button" class="fl" data-chat="">แชทกับร้าน</button></li><li><a href="' + (window.Member.me() ? '#account">บัญชีของฉัน' : '#login">เข้าสู่ระบบ') + '</a></li></ul></nav>' +
+      '<div class="end"><span>' + U.th('ผลิตภัณฑ์เสริมอาหารไม่มีผลในการป้องกัน หรือรักษาโรค') + '</span><a href="#privacy">ความเป็นส่วนตัว</a>' + '</div></div></footer>' +
+      '<nav class="tabs" aria-label="เมนูล่าง">' + [['home', 'home', 'หน้าแรก'], ['shop', 'shelf', 'สินค้า'], ['cats', 'grid', 'หมวดหมู่'], ['track', 'bill', 'ติดตามคำสั่งซื้อ']].map(function (x) { return '<a href="#' + x[0] + '" data-nav="' + x[0] + '">' + icon(x[1], 25) + '<span>' + x[2] + '</span></a>'; }).join('') + '</nav>';
   }
   function marks() {
     var s = section(here);
@@ -91,7 +87,7 @@ window.App = (function () {
     if (a) { spots[here] = window.scrollY; viaClick = true; if (a.getAttribute('href').slice(1) === (here || 'home')) { window.scrollTo(0, 0); viaClick = false; } return; }
     var b = t.closest('button'); if (!b) return;
     if (b.dataset.add) { var k = b.dataset.add.split('/'); Shop.add(k[0], k[1], 1); }
-    else if ('chat' in b.dataset) { U.closeAll(); Shop.chat(b.dataset.chat); }
+    else if ('chat' in b.dataset) { U.closeAll(); window.ChatBox.open(b.dataset.chat); }
     else if (b.dataset.copy) U.copyText(b.dataset.copy);
     else if (b.dataset.copyorder) { var o = S.seen(b.dataset.copyorder) || S.order(b.dataset.copyorder); if (o) U.copyText(S.orderText(o), 'คัดลอกสรุปคำสั่งซื้อแล้ว'); }
     else if ('gosearch' in b.dataset) { spots[here] = window.scrollY; viaClick = true; if (section(here) === 'shop' && document.getElementById('q')) document.getElementById('q').focus(); else { go('shop'); setTimeout(function () { var q = document.getElementById('q'); if (q) q.focus(); }, 60); } }
@@ -114,12 +110,12 @@ window.App = (function () {
   window.addEventListener('store:remote', function () { var a = document.activeElement; if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return; paint(); shell(); marks(); refresh(); });
 
   // จุดบนปุ่มแชทเมื่อร้านตอบแล้วแต่ยังไม่ได้เปิดอ่าน
-  function chatDot() { var n = Net.on ? Net.unheard() : 0; document.querySelectorAll('#bottom [data-chat]').forEach(function (b) { b.classList.toggle('dot', n > 0); if (n) b.setAttribute('aria-label', 'แชท ร้านตอบแล้ว'); else b.removeAttribute('aria-label'); }); }
+  function chatDot() { window.ChatBox.dot(); }
   function brandChanged() { paint(); shell(); marks(); if (mode === 'admin') Admin.marks(here.slice(6)); }
   function start() { paint(); mode = ''; render(false); if (hash() === 'contact') document.getElementById('contact').scrollIntoView(); }
 
   return { chatDot: chatDot, start: start, refresh: refresh, go: go, brandChanged: brandChanged };
 })();
-window.App.start();
+window.App.start(); window.ChatBox.mount();
 if (window.Net.on && !window.Net.down && window.Store.get('chatLog', []).length) window.Net.hear().then(window.App.chatDot, function () {});
 window.Keep.start();

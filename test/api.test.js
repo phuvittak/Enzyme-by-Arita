@@ -1,7 +1,7 @@
 // ทดสอบเซิร์ฟเวอร์กับโฟลเดอร์ชั่วคราว: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'shop-')), token = randomBytes(24).toString('base64url'), PASS = randomBytes(9).toString('hex');
 process.env.SHOP_DB = dir; process.env.SHOP_SETUP = join(dir, 'setup.json');
 writeFileSync(process.env.SHOP_SETUP, JSON.stringify({ hash: createHash('sha256').update(token).digest('hex'), until: '2099-01-01' }));
-const api = Object.fromEntries(await Promise.all(['published', 'order', 'track', 'admin', 'img', 'chat'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
+const api = Object.fromEntries(await Promise.all(['published', 'order', 'track', 'admin', 'img', 'chat', 'member'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
 const { open, thai } = await import('../server/logic.js'), db = await import('../server/db.js');
 
 let jar = '', ip = 0;
@@ -83,6 +83,43 @@ test('ข้อความ: เข้าหลังบ้าน ร้าน�
   const at = new Date().toISOString(), op = ['chatReply', key, 'มีค่ะ', at]; await act(op); const r = await act(op); assert.equal(r.chat[0].k, key); assert.equal(r.chat[0].wait, 0); assert.equal(r.chat[0].m.length, 2);
   assert.deepEqual((await call('chat', { op: 'get', key }, { who: false })).m.map((x) => x.w), ['c', 's']); assert.equal((await call('chat', { op: 'get', key: randomBytes(24).toString('base64url') }, { who: false })).m.length, 0);
   await act(['chatRemove', other]); l = (await admin('load')).chat; assert.equal(l.length, 1); assert.ok(!(await pub()).text.includes('มีค่ะ'));
+});
+test('สมาชิก: เข้าได้สามทาง ชื่อซ้ำไม่รับ เห็นเฉพาะคำสั่งซื้อของตัวเอง', async () => {
+  const shop = jar; let me = ''; const mem = async (op, more = {}) => { jar = me; const r = await call('member', { op, ...more }); me = jar; jar = shop; return r; };
+  const a = { first: 'สมใจ', last: 'ทดสอบ', phone: '+66 81-000-0002', user: 'สมใจ99', email: 'Somjai@Example.com', password: 'pw-' + PASS };
+  for (const [k, v] of [['first', ''], ['last', ''], ['phone', '12'], ['user', '0810000009'], ['user', 'a@b'], ['email', 'x'], ['password', 'สั้น']]) assert.equal((await mem('register', { ...a, [k]: v })).status, 400, k);
+  const r = await mem('register', a); assert.equal(r.status, 200); assert.equal(r.me.phone, '0810000002'); assert.match(r.cookie, /^em=.*HttpOnly; Secure; SameSite=Strict/);
+  for (const [k, e] of [['phone', 'phone-used'], ['user', 'user-used'], ['email', 'email-used']]) { const r2 = await call('member', { op: 'register', first: 'ข', last: 'ค', phone: '0810000003', password: a.password, [k]: a[k] }, { who: false }); assert.deepEqual([r2.status, r2.error], [409, e]); }
+  for (const name of ['0810000002', '081-000-0002', 'somjai@example.com', 'สมใจ99']) assert.equal((await call('member', { op: 'login', name, password: a.password }, { who: false })).status, 200, name);
+  assert.equal((await mem('login', { name: 'สมใจ99', password: 'ผิดแน่นอน' })).status, 403); assert.equal((await mem('login', { name: 'ไม่มีคนนี้', password: a.password })).status, 403);
+  jar = me; const f = form({ items: [{ pid: 'chimi-ok', vid: S.product('chimi-ok').variants[0].id, qty: 1 }] }); const o = await call('order', f); jar = shop; assert.equal(o.status, 200); assert.equal(o.order.mb, true); assert.equal(o.order.m, undefined);
+  const l = await mem('orders'); assert.deepEqual(l.orders.map((x) => x.id), [f.id]); assert.ok(!JSON.stringify(l).includes('cost'));
+  let other = await call('member', { op: 'register', first: 'ก', last: 'ข', phone: '0800000001', password: a.password }, { who: false }); jar = other.cookie.split(';')[0]; assert.equal((await call('member', { op: 'orders' })).orders.length, 0); jar = me.slice(0, -3) + 'AAA'; assert.equal((await call('member', { op: 'me' })).status, 401); jar = shop;
+  assert.equal((await mem('save', { ...a, phone: '0800000001' })).status, 409); assert.equal((await mem('save', { ...a, last: 'ใหม่' })).me.last, 'ใหม่'); assert.equal((await mem('address', { address: { detail: '9', zip: '40000' } })).me.addr.detail, '9');
+  const old = me; assert.equal((await mem('password', { old: 'x', password: 'new-' + PASS })).status, 403); assert.equal((await mem('password', { old: a.password, password: 'new-' + PASS })).status, 200); assert.equal((await mem('me')).status, 200); jar = old; assert.equal((await call('member', { op: 'me' })).status, 401); jar = shop;
+  const raw = JSON.stringify(await db.read('members')); assert.ok(!raw.includes(PASS)); const list = (await admin('load')).members; assert.equal(list.length, 2); assert.ok(!/pass|secret|hash/.test(JSON.stringify(list)));
+  const id = list.find((x) => x.user === 'สมใจ99').id; assert.equal((await act(['memberPass', id, 'temp-1234'])).members.length, 2); assert.equal((await mem('me')).status, 401); assert.equal((await mem('login', { name: '0810000002', password: 'temp-1234' })).status, 200);
+  assert.equal((await mem('remove')).status, 200); assert.equal((await mem('login', { name: '0810000002', password: 'temp-1234' })).status, 403);
+  let last; for (let i = 0; i < 12; i++) last = await call('member', { op: 'login', name: '0800000001', password: 'เดา' + i }, { who: false }); assert.equal(last.status, 429);
+});
+test('Google: ใบปลอมไม่ผ่าน สมัครครั้งแรกถามเบอร์ เข้าซ้ำได้เลย และไม่ยึดบัญชีจากอีเมล', async () => {
+  const CID = '123-abc.apps.googleusercontent.com', { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }), evil = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey, real = globalThis.fetch;
+  globalThis.fetch = async (u) => { assert.equal(String(u), 'https://www.googleapis.com/oauth2/v3/certs'); return new Response(JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256' }] }), { headers: { 'cache-control': 'max-age=3600' } }); };
+  const jwt = (over = {}, k = privateKey, head = { alg: 'RS256', kid: 'k1' }) => { const e = (x) => Buffer.from(JSON.stringify(x)).toString('base64url'), b = e(head) + '.' + e({ iss: 'https://accounts.google.com', aud: CID, sub: '777', email: 'g@example.com', email_verified: true, given_name: 'กู', family_name: 'เกิล', exp: Date.now() / 1000 + 600, ...over }); return b + '.' + sign('RSA-SHA256', Buffer.from(b), k).toString('base64url'); };
+  const go = (credential, more) => call('member', { op: 'google', credential, ...more }, { who: false });
+  assert.equal((await go(jwt())).status, 503); await act(['saveBrand', { google: CID }]); assert.ok((await pub()).text.includes(CID));
+  for (const t of ['x', jwt({}, evil), jwt({ aud: 'other' }), jwt({ iss: 'evil' }), jwt({ exp: 1 }), jwt({}, privateKey, { alg: 'none', kid: 'k1' })]) assert.equal((await go(t)).status, 403);
+  const n = await go(jwt()); assert.deepEqual([n.status, n.need.first, n.cookie], [200, 'กู', null]); assert.equal((await go(jwt(), { first: 'กู', last: 'เกิล', phone: '0800000001' })).error, 'phone-used');
+  const m = await go(jwt(), { first: 'กู', last: 'เกิล', phone: '0810000077' }); assert.equal(m.me.email, 'g@example.com'); assert.equal(m.me.pass, false); assert.ok((await go(jwt())).cookie);
+  assert.equal((await call('member', { op: 'login', name: 'g@example.com', password: '' }, { who: false })).status, 403);
+  await call('member', { op: 'register', first: 'ง', last: 'จ', phone: '0810000078', email: 'own@example.com', password: 'pw-' + PASS }, { who: false });
+  assert.equal((await go(jwt({ sub: '888', email: 'own@example.com' }), { first: 'ง', last: 'จ', phone: '0810000079' })).error, 'email-used');
+  const shop = jar; jar = (await call('member', { op: 'login', name: 'own@example.com', password: 'pw-' + PASS }, { who: false })).cookie.split(';')[0]; assert.equal((await call('member', { op: 'link', credential: jwt() })).status, 409); assert.equal((await call('member', { op: 'link', credential: jwt({ sub: '888', email: 'own@example.com' }) })).me.google, 'own@example.com'); jar = shop;
+  assert.equal((await go(jwt({ sub: '888' }))).me.phone, '0810000078'); globalThis.fetch = real;
+});
+test('ข้อความมีรูป: เก็บเป็นไฟล์ ไฟล์แปลกไม่รับ', async () => {
+  const key = randomBytes(24).toString('base64url'), png = 'data:image/png;base64,' + Buffer.from('89504e470d0a1a0a01', 'hex').toString('base64'), r = await call('chat', { op: 'say', key, text: '', img: png }, { who: false });
+  assert.equal(r.status, 200); assert.match(r.m[0].img, /^i\/[0-9a-f]{32}\.png$/); assert.equal((await call('chat', { op: 'say', key, text: 'x', img: 'data:text/html;base64,AAAA' }, { who: false })).status, 400);
 });
 test('แก้พร้อมกันไม่มีอะไรหาย', async () => {
   await Promise.all([1, 2, 3, 4, 5, 6].map((i) => act(['saveProduct', 'zezade', { ['k' + i]: i }]))); const p = (await db.read('shop')).products.zezade; for (const i of [1, 2, 3, 4, 5, 6]) assert.equal(p['k' + i], i);

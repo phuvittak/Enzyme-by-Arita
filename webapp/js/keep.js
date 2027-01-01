@@ -5,7 +5,7 @@ window.Keep = (function () {
   var S = window.Store, typed = {}, SKIP = /^(p-ppid|p-bkn|rs|copy-box)$/; // เลขพร้อมเพย์ เลขบัญชี และข้อมูลสำรอง ไม่ส่งข้าม
   function el(id) { return document.getElementById(id); }
   function val(e) { return /checkbox|radio/.test(e.type) ? e.checked : e.value; }
-  document.addEventListener('input', function (e) { var t = e.target; if (t.id && t.type !== 'file' && !SKIP.test(t.id)) typed[t.id] = val(t); }, true);
+  document.addEventListener('input', function (e) { var t = e.target; if (t.id && !/file|password/.test(t.type) && !/password/.test(t.autocomplete) && !SKIP.test(t.id)) typed[t.id] = val(t); }, true);
 
   function state() {
     var d = document.querySelector('dialog.dlg[data-key]'), a = document.activeElement, mem = S.isPersistent() ? null : S.carry();
@@ -27,7 +27,7 @@ window.Keep = (function () {
     ['input', 'change'].forEach(function (n) { e.dispatchEvent(new Event(n, { bubbles: true })); });
   }
   function fill(s) {
-    if (s.box) (s.box === 'chat' ? window.Shop.chat : window.Admin.open)(s.box === 'chat' ? '' : s.box);
+    if (s.box) (s.box === 'chat' ? window.ChatBox.open : window.Admin.open)(s.box === 'chat' ? '' : s.box);
     (s.typed || []).forEach(function (x) { put(x[0], x[1]); });
     if (s.focus && el(s.focus)) el(s.focus).focus({ preventScroll: true });
     window.scrollTo(0, s.y || 0);

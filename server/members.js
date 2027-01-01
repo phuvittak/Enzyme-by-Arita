@@ -1,0 +1,68 @@
+// สมาชิกของร้าน: เข้าด้วยเบอร์ อีเมล หรือชื่อผู้ใช้ เก็บรหัสผ่านเป็นค่าแฮชเท่านั้น
+import { createHmac, randomBytes } from 'node:crypto';
+import { read, update } from './db.js';
+import { good, hashPass, isPass, same } from './auth.js';
+import { Stop, text } from './web.js';
+import { thai } from './logic.js';
+
+const DAYS = 90, MAX = 5000, DAY_MAX = 80;
+const NOBODY = hashPass(randomBytes(8).toString('hex')); // ใช้เทียบเมื่อไม่พบบัญชี เวลาตอบจะได้ไม่ต่างกัน
+
+// กุญแจเซ็นคุกกี้ไม่เคยเปลี่ยน จึงจำไว้ได้
+let secret = null;
+const learn = (d) => { if (d) secret = d.secret; return d; };
+export const all = async () => learn(await read('members'));
+const sign = (s, x) => createHmac('sha256', s).update('member.' + x).digest('base64url');
+export const cookie = (m) => { const x = `${m.id}.${m.v}.${Date.now() + DAYS * 864e5}`; return `em=${x}.${sign(secret, x)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict`; };
+export const noCookie = 'em=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict';
+// อ่านจากคุกกี้อย่างเดียว ใช้ติดชื่อสมาชิกกับคำสั่งซื้อ
+export async function whoId(req) {
+  const c = /(?:^|;\s*)em=((\w{16})\.(\d+)\.(\d{13}))\.([\w-]{43})(?:;|$)/.exec(req.headers.get('cookie') || ''); if (!c || +c[4] < Date.now()) return null;
+  if (!secret) await all(); return secret && same(c[5], sign(secret, c[1])) ? { id: c[2], v: +c[3] } : null;
+}
+export async function who(req) {
+  const w = await whoId(req), d = w && await all(), m = d && d.list.find((x) => x.id === w.id && x.v === w.v);
+  if (!m) throw new Stop(401, 'login'); return m;
+}
+
+export const phoneOf = (x) => text(x, 20).replace(/\D/g, '').replace(/^66(?=\d{8,9}$)/, '0');
+const low = (x, max) => text(x, max).normalize('NFC').toLowerCase();
+// ชื่อผู้ใช้ห้ามเป็นตัวเลขล้วนหรือมี @ จะได้ไม่ปนกับเบอร์และอีเมลของคนอื่น
+function clean(b) {
+  const m = { first: text(b.first, 60), last: text(b.last, 60), phone: phoneOf(b.phone), user: low(b.user, 40), email: low(b.email, 120) };
+  if (!m.first || !m.last) throw new Stop(400, 'name'); if (!/^0\d{8,9}$/.test(m.phone)) throw new Stop(400, 'phone');
+  if (m.user && (!/^[\p{L}\p{M}\p{N}._-]{3,30}$/u.test(m.user) || /^[\d._-]+$/.test(m.user))) throw new Stop(400, 'user');
+  if (m.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m.email)) throw new Stop(400, 'email'); return m;
+}
+function free(list, m, id) { for (const k of ['phone', 'user', 'email']) if (m[k] && list.some((x) => x.id !== id && x[k] === m[k])) throw new Stop(409, k + '-used'); }
+
+export async function add(b, google) {
+  const m = clean(b), pass = google ? null : hashPass(good(b.password)); let made;
+  await update('members', (d) => {
+    d = d || { secret: randomBytes(32).toString('base64url'), list: [] }; const day = thai().slice(0, 10), n = d.day === day ? d.n : 0;
+    if (google && d.list.some((x) => x.g === google.sub)) throw new Stop(409, 'google-used'); free(d.list, m);
+    if (d.list.length >= MAX || n >= DAY_MAX) throw new Stop(503, 'full');
+    made = { id: randomBytes(8).toString('hex'), v: 1, ...m, pass, ...(google ? { g: google.sub, ge: google.email } : {}), at: new Date().toISOString() };
+    return learn({ ...d, day, n: n + 1, list: [made, ...d.list] });
+  });
+  return made;
+}
+export async function enter(name, pass) {
+  const d = await all(), l = d ? d.list : [], n = low(name, 120), p = phoneOf(name), m = l.find((x) => (n.includes('@') ? x.email === n : /^[\d\s+()-]+$/.test(n) ? x.phone === p : x.user === n));
+  const ok = isPass(pass, (m && m.pass) || NOBODY); if (!m || !m.pass || !ok) throw new Stop(403, 'pass'); return m;
+}
+export async function byGoogle(sub) { const d = await all(); return (d && d.list.find((x) => x.g === sub)) || null; }
+export async function edit(id, fn) {
+  let out; await update('members', (d) => { const m = d && d.list.find((x) => x.id === id); if (!m) throw new Stop(401, 'login'); out = fn(m, d) || m; return learn(d); }); return out;
+}
+export const save = (id, b) => edit(id, (m, d) => { const n = clean(b); free(d.list, n, id); Object.assign(m, n); });
+export const saveAddress = (id, a) => edit(id, (m) => { m.addr = Object.fromEntries([['detail', 160], ['subdistrict', 60], ['district', 60], ['province', 60], ['zip', 5]].map(([k, n]) => [k, text(a && a[k], n)])); });
+export const password = (id, old, pass) => { good(pass); return edit(id, (m) => { if (m.pass && !isPass(old, m.pass)) throw new Stop(403, 'pass'); m.pass = hashPass(pass); m.v++; }); };
+// ร้านตั้งรหัสชั่วคราวให้ลูกค้าที่ลืม เครื่องที่เข้าค้างไว้ออกทั้งหมด
+export const reset = (id, pass) => { const pw = hashPass(good(pass)); return edit(id, (m) => { m.pass = pw; m.v++; }); };
+export const link = (id, g) => edit(id, (m, d) => { if (d.list.some((x) => x.id !== id && x.g === g.sub)) throw new Stop(409, 'google-used'); m.g = g.sub; m.ge = g.email; });
+export const remove = (id) => update('members', (d) => (d ? { ...d, list: d.list.filter((x) => x.id !== id) } : undefined));
+
+export const show = (m) => ({ first: m.first, last: m.last, phone: m.phone, user: m.user, email: m.email, google: m.g ? m.ge || true : '', pass: !!m.pass, addr: m.addr || null });
+// รายชื่อสำหรับหลังบ้าน ไม่มีรหัสผ่าน
+export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: m.first + ' ' + m.last, phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at })) : []);

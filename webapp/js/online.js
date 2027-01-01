@@ -38,12 +38,13 @@ window.Net = (function () {
   // ข้อความถึงร้าน: ถามคำตอบใหม่เฉพาะตอนเปิดกล่องข้อความค้างไว้
   function talkKey(make) { var k = S.get('chatKey'); if (!k && make) { var r = new Uint8Array(24); crypto.getRandomValues(r); k = btoa(String.fromCharCode.apply(null, r)).replace(/\+/g, '-').replace(/\//g, '_'); S.set('chatKey', k); } return k; }
   function heard(r) { S.set('chatLog', r.m); return r.m; }
-  function say(f) { return call('api/chat', { op: 'say', key: talkKey(true), text: f.text, name: f.name, phone: f.phone }).then(heard); }
+  function say(f) { return call('api/chat', { op: 'say', key: talkKey(true), text: f.text, img: f.img, name: f.name, phone: f.phone }).then(heard); }
   function hear() { var k = talkKey(); return k ? call('api/chat', { op: 'get', key: k }).then(heard) : Promise.resolve([]); }
   function listen(got) {
     var last = 0, t = setInterval(function () { if (document.hidden || !talkKey()) return; tick().then(function (v) { if (v === last) return; last = v; return hear().then(got); }).catch(function () {}); }, 10000);
     return function () { clearInterval(t); };
   }
+  function member(b) { return call('api/member', b); }
   // ร้านตอบแล้วแต่ลูกค้ายังไม่ได้อ่าน
   function unheard() { var m = S.get('chatLog', []), seen = S.get('chatSeen', ''); return m.filter(function (x) { return x.w === 's' && x.at > seen; }).length; }
 
@@ -79,9 +80,9 @@ window.Net = (function () {
   function newest(a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; }
   function adopt(r) {
     Object.assign(files, r.orders); var list = []; Object.keys(files).forEach(function (f) { list = list.concat(files[f]); });
-    shop = r.shop || shop; talks = r.chat || talks; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: talks }));
+    shop = r.shop || shop; talks = r.chat || talks; people = r.members || people; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: talks, members: people }));
   }
-  var shop = {}, talks = [], noted = false;
+  var shop = {}, talks = [], people = [], noted = false;
   function load() {
     return admin({ op: 'load', all: all || undefined, notes: !noted }).then(function (r) {
       if (r.notes) { window.OWNER_NOTES = r.notes.notes; window.OWNER_ASK = r.notes.ask; } noted = true; files = {}; adopt(r); return r;
@@ -169,5 +170,5 @@ window.Net = (function () {
       } });
   }
 
-  return { say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

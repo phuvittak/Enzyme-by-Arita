@@ -11,7 +11,7 @@ window.Store = (function () {
   'use strict';
   var NS = 'ezshop1.', mem = {}, persistent = true, ONLINE = window.ONLINE || null, shared = null;
   // ข้อมูลของร้าน ส่วนคีย์อื่น (ตะกร้า ที่อยู่ที่กรอกค้าง คำสั่งซื้อของลูกค้าเอง) เก็บในเครื่องของแต่ละคนเสมอ
-  var OWN = { brand: 1, products: 1, costs: 1, orders: 1, asked: 1, askDone: 1, faq: 1, before: 1, dataVersion: 1, chat: 1 };
+  var OWN = { brand: 1, products: 1, costs: 1, orders: 1, asked: 1, askDone: 1, faq: 1, before: 1, dataVersion: 1, chat: 1, members: 1 };
 
   function get(key, fallback) {
     if (ONLINE && OWN[key]) return shared && shared[key] !== undefined ? shared[key] : fallback;
@@ -271,6 +271,11 @@ window.Store = (function () {
   function chatReply(k, text, at) { talk(k, function (t) { t.m.push({ w: 's', t: text, at: at }); t.at = at; t.wait = 0; }); }
   function chatRemove(k) { talk(k, function (t) { t.gone = true; }); }
 
+  // ---------- สมาชิก (หลังบ้านของเว็บจริง) ----------
+  function members() { return get('members', []); }
+  function memberPass() {}
+  function memberRemove(id) { set('members', members().filter(function (m) { return m.id !== id; })); }
+
   // ---------- สำรองข้อมูล ----------
   var KEYS = ['brand', 'products', 'costs', 'orders', 'asked', 'askDone', 'faq'];
   function exportAll() { var o = { app: 'ezshop', v: 1, at: new Date().toISOString(), data: get('dataVersion') }; KEYS.forEach(function (k) { var v = get(k); if (v !== undefined) o[k] = v; }); return JSON.stringify(o); }
@@ -299,6 +304,7 @@ window.Store = (function () {
   function owner(name, f) { return function () { var a = [].slice.call(arguments), r = f.apply(null, a); if (shared) window.Net.send(name, a); return r; }; }
 
   return {
+    members: members, memberPass: owner('memberPass', memberPass), memberRemove: owner('memberRemove', memberRemove),
     chats: chats, chatReply: owner('chatReply', chatReply), chatRemove: owner('chatRemove', chatRemove),
     enter: enter, inside: inside, clearCart: function () { writeCart([]); }, republish: republish, published: published, quote: quote, makeOrder: makeOrder, patchOrder: patchOrder, moveStock: moveStock, bought: bought, keepBought: keepBought, seen: seen,
     keepNew: owner('keepNew', keepNew), clearAsked: owner('clearAsked', clearAsked), setAskDone: owner('setAskDone', setAskDone),

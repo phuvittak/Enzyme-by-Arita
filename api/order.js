@@ -1,6 +1,7 @@
 // รับคำสั่งซื้อจากหน้าร้าน คิดราคาใหม่จากราคาในร้านเสมอ ไม่เชื่อราคาที่ส่งมา
 import { read, ready, update } from '../server/db.js';
 import { fileOf, forCustomer, open, plain, publicShop, thai } from '../server/logic.js';
+import { whoId } from '../server/members.js';
 import { ipOf, json, limit, post, purge, Stop, text } from '../server/web.js';
 
 const DAY_MAX = 60, MONTH_MAX = 700; // กันคนกดสั่งรัว ๆ จนที่เก็บข้อมูลแบบฟรีเต็มโควตา
@@ -21,7 +22,7 @@ export default post(async (b, req) => {
   if (!ready) throw new Stop(503, 'off');
   if (b.web) throw new Stop(400, 'form'); // ช่องที่คนมองไม่เห็น มีแต่โปรแกรมกรอก
   const ip = ipOf(req); limit('order ' + ip, 12, 60);
-  const f = readForm(b), now = new Date();
+  const f = readForm(b), now = new Date(), who = await whoId(req);
 
   const price = (doc) => {
     const { S, dump } = open(doc), q = S.quote(f.items, f.form.fulfil, f.form.address && f.form.address.province), brand = S.brand();
@@ -41,12 +42,12 @@ export default post(async (b, req) => {
       d = d || { n: 0, list: [] }; same = d.list.find((o) => o.id === f.id) || null;
       if (same) { if (same.customer.phone !== f.form.customer.phone) throw new Stop(409, 'id'); return; }
       const today = f.id.slice(0, 10); if (d.n >= MONTH_MAX || d.list.filter((o) => o.web && o.id.startsWith(today)).length >= DAY_MAX) throw new Stop(503, 'full');
-      return { n: d.n + 1, list: [{ ...order, web: true }, ...d.list] };
+      return { n: d.n + 1, list: [{ ...order, web: true, ...(who ? { m: who.id } : {}) }, ...d.list] };
     });
   } catch (e) { if (took) await putBack(order); throw e; }
   if (same && took) await putBack(order);
   await purge('tick', ...(sold ? ['shop'] : []));
-  return json({ order: forCustomer(same || order) });
+  return json({ order: forCustomer(same || { ...order, ...(who ? { m: who.id } : {}) }) });
 });
 
 const putBack = (o) => update('shop', (d) => { const { S, dump } = open(d); S.moveStock(o, 1); return dump(); }).catch((e) => console.error('stock', o.id, e.message));

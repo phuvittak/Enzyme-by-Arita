@@ -32,4 +32,4 @@ export function months(n) {
   return out;
 }
 // ส่วนของคำสั่งซื้อที่ลูกค้าเห็นได้
-export function forCustomer(o) { const c = plain(o); c.items.forEach((i) => delete i.cost); delete c.log; return c; }
+export function forCustomer(o) { const c = plain(o); c.items.forEach((i) => delete i.cost); delete c.log; c.mb = !!c.m; delete c.m; return c; }

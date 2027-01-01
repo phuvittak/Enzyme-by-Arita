@@ -1,5 +1,6 @@
 // ข้อความจากลูกค้าถึงร้าน กุญแจของบทสนทนาสุ่มและเก็บในเครื่องลูกค้า ใครไม่มีกุญแจอ่านไม่ได้
 import { read, ready, update } from '../server/db.js';
+import { keepImage } from '../server/images.js';
 import { thai } from '../server/logic.js';
 import { ipOf, json, limit, post, purge, Stop, text } from '../server/web.js';
 
@@ -11,15 +12,15 @@ export default post(async (b, req) => {
   const key = text(b.key, 40), ip = ipOf(req); if (!/^[\w-]{22,40}$/.test(key)) throw new Stop(400, 'form');
   const mine = (d) => ((d && d.t) || []).find((t) => t.k === key);
   if (b.op === 'get') { limit('chat get ' + ip, 60, 10); limit('chat get', 400, 60); return show(mine(await read('chat'))); }
-  const msg = typeof b.text === 'string' ? b.text.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, 400) : ''; if (!msg || b.web) throw new Stop(400, 'form');
-  limit('chat ' + ip, 20, 60);
+  const msg = typeof b.text === 'string' ? b.text.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, 400) : ''; if ((!msg && !b.img) || b.web) throw new Stop(400, 'form');
+  limit('chat ' + ip, 20, 60); if (b.img) { limit('chat img ' + ip, 8, 60); limit('chat img', 60, 60); } const img = b.img ? await keepImage(b.img, 5e5) : '';
   const now = new Date(), day = thai(now).slice(0, 10), month = day.slice(0, 7); let t;
   await update('chat', (d) => {
     d = d || { t: [] }; const n = d.n && d.n.month === month ? d.n : { month, all: 0, day, today: 0 }; if (n.day !== day) { n.day = day; n.today = 0; }
     if (n.all >= MONTH_MAX || n.today >= DAY_MAX) throw new Stop(503, 'full'); n.all++; n.today++;
     t = mine(d) || { k: key, m: [] }; const name = text(b.name, 60), phone = text(b.phone, 16); if (name) t.name = name; if (phone) t.phone = phone;
-    t.m = [...t.m, { w: 'c', t: msg, at: now.toISOString() }].slice(-LONG); t.at = now.toISOString(); t.wait = (t.wait || 0) + 1;
+    t.m = [...t.m, { w: 'c', t: msg, ...(img ? { img } : {}), at: now.toISOString() }].slice(-LONG); t.at = now.toISOString(); t.wait = (t.wait || 0) + 1;
     return { n, t: [t, ...d.t.filter((x) => x !== t)].slice(0, THREADS) };
   });
   await purge('tick'); return show(t);
-});
+}, 7.5e5);

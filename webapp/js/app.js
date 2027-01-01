@@ -16,6 +16,8 @@ window.App = (function () {
     if (h === 'shop' || h.indexOf('shop-') === 0) return Shop.shop(h.slice(5));
     if (h.indexOf('p-') === 0) return Shop.product(h.slice(2));
     if (h.indexOf('order-') === 0) return Shop.order(h.slice(6));
+    if (h.indexOf('pay-') === 0) return Shop.pay(h.slice(4));
+    if (h.indexOf('mail-') === 0) return window.Member.newMail(h.slice(5));
     if (h.indexOf('reset-') === 0) return window.Member.reset(h.slice(6));
     if (/^account(-|$)/.test(h)) return window.Account.page(h.slice(8));
     return (Object.prototype.hasOwnProperty.call(PAGES, h) ? PAGES[h] : Shop.notFound)();
@@ -30,7 +32,7 @@ window.App = (function () {
 
   // ---------- โครงหน้า ----------
   var NAV = [['home', 'หน้าแรก'], ['shop', 'สินค้า'], ['cats', 'หมวดหมู่'], ['track', 'ติดตามคำสั่งซื้อ']];
-  function section(h) { return !h || h === 'home' ? 'home' : /^(shop|p-)/.test(h) ? 'shop' : h === 'cats' ? 'cats' : /^(cart|checkout)/.test(h) ? 'cart' : /^(track|order|account-orders)/.test(h) ? 'track' : /^(help|contact)/.test(h) ? 'help' : ''; }
+  function section(h) { return !h || h === 'home' ? 'home' : /^(shop|p-)/.test(h) ? 'shop' : h === 'cats' ? 'cats' : /^(cart|checkout)/.test(h) ? 'cart' : /^(track|order|pay-|account-orders)/.test(h) ? 'track' : /^(help|contact)/.test(h) ? 'help' : ''; }
   function shell() {
     var b = S.brand(), n = S.cartCount() || '';
     if (mode === 'admin') { top.innerHTML = Admin.head(); bottom.innerHTML = ''; return; }

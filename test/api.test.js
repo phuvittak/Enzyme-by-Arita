@@ -213,3 +213,18 @@ test('สถานะออนไลน์: เห็นเฉพาะร้า
   const r = await admin('online'); assert.equal(r.status, 200); assert.ok(r.now - r.on[id] < 5000); assert.deepEqual(Object.keys(r.on), [id]);
   jar = ck; assert.equal((await admin('online')).status, 401); jar = shop; assert.ok(!Number.isNaN(Date.parse((await admin('load')).members.find((x) => x.id === id).at)));
 });
+
+test('สลิปและอีเมลใหม่: ต้องรู้เบอร์ แนบได้ 3 ครั้ง ลบแล้วรูปหาย อีเมลเดิมอยู่จนกว่าจะยืนยัน', async () => {
+  const { existsSync, readFileSync } = await import('node:fs'), { slip } = { slip: (await import('../api/slip.js')).default }; api.slip = slip;
+  const img = 'data:image/png;base64,' + Buffer.from('slip' + PASS).toString('base64'), f = buy(), o = await call('order', f, { who: false }); assert.equal(o.status, 200, o.error);
+  const put = (x = {}) => call('slip', { id: f.id, phone: f.customer.phone, img, ...x }, { who: false }), find = async () => Object.values((await admin('load')).orders).flat().find((x) => x.id === f.id), at = (n) => existsSync(join(dir, 'img', n.slice(2)));
+  assert.equal((await put({ phone: '0899999999' })).status, 404); assert.equal((await put({ img: 'x' })).status, 400); const r = await put(); assert.equal(r.status, 200); assert.deepEqual([r.order.slip, r.order.status], [true, 'new']);
+  const one = (await find()).slip; assert.ok(at(one)); assert.equal((await put()).status, 200); const two = (await find()).slip; assert.ok(!at(one) && at(two)); await put(); assert.equal((await put()).error, 'slip-many');
+  const three = (await find()).slip; assert.equal((await act(['updateOrder', f.id, { status: 'paid' }])).status, 200); assert.equal((await put()).error, 'slip-closed'); await act(['removeOrders', [f.id]]); assert.ok(!at(three));
+  const shop = jar, m = await call('member', { op: 'register', title: 'นาย', first: 'เมล', last: 'ใหม่', phone: '0810000778', user: 'mail778', email: 'a778@example.com', password: 'mail-' + PASS }, { who: false }), ck = m.cookie.split(';')[0];
+  const as = async (b) => { jar = ck; const x = await call('member', b); jar = shop; return x; }, last = () => /#mail-([\w.-]+)/.exec(JSON.parse(readFileSync(join(dir, 'outbox'), 'utf8').trim().split('\n').at(-1)).text)[1];
+  assert.equal((await as({ op: 'save', title: 'นาย', first: 'เมล', last: 'ใหม่', phone: '0810000778', user: 'mail778', email: 'hack@example.com' })).me.email, 'a778@example.com');
+  assert.equal((await as({ op: 'mail-send', email: 'on77@example.com' })).error, 'email-used'); assert.equal((await as({ op: 'mail-send', email: 'b778@example.com' })).status, 200); assert.equal((await as({ op: 'me' })).me.email, 'a778@example.com');
+  const t = last(), use = (token) => call('member', { op: 'mail-use', token }, { who: false }); assert.equal((await use(t.slice(0, -2) + 'AA')).error, 'mail-old'); assert.equal((await use(t)).email, 'b778@example.com'); assert.equal((await use(t)).error, 'mail-old');
+  assert.ok((await admin('online')).v > 0); assert.equal((await as({ op: 'password', old: 'mail-' + PASS, password: 'new-' + PASS })).status, 200); const row = (await admin('load')).members.find((x) => x.user === 'mail778'); assert.equal(row.email, 'b778@example.com'); assert.ok(Date.parse(row.pw)); assert.ok(!JSON.stringify(row).includes(PASS));
+});

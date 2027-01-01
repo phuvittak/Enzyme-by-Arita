@@ -1,7 +1,7 @@
 /* หน้าร้าน
    ทุกสีเป็นโทนหม่น ให้สบายตา และให้สีบนฉลากสินค้าเป็นสีที่สดที่สุดในหน้า
    สีพื้นของหมวดทั้งสี่สว่างเท่ากัน ต่างกันแค่เฉด ปุ่ม แถบหัวเรื่อง และชั้นวางใช้น้ำเงินหม่นจากฉลาก K5 และแผ่นพับ
-   ถ้าจะปรับสีหมวด ให้วัดใหม่ว่าขอบขวดยังเห็นชัด (ตัวเลขปัจจุบันอยู่ใน data/analysis.js) */
+   ถ้าจะปรับสีหมวด ให้วัดใหม่ว่าขอบขวดยังเห็นชัด */
 
 :root {
   color-scheme: light;
@@ -356,3 +356,9 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
 .pwf { position: relative; } .pwf input { padding-right: 56px; } .pw2 input { padding-right: 172px; } .pwb { position: absolute; top: 33px; right: 5px; height: 50px; display: flex; align-items: center; gap: 10px; } .pwb .link { padding: 0 9px 0 12px; min-height: 28px; border-left: 1px solid var(--rule); font-size: 15px; text-decoration: none; white-space: nowrap; } .pwb .link:hover { text-decoration: underline; }
 [data-eye] { position: relative; } [data-eye][aria-pressed=false]::after { content: ""; position: absolute; width: 25px; height: 2px; background: currentColor; transform: rotate(-38deg); } .sg form .ck { margin-top: -6px; } .sg .gg { margin-top: 0; } .gg .or2 { margin: 0 0 16px; } .sgc > form ~ .alt { text-align: center; } .newm { margin-top: 20px !important; }
 .box2 { display: grid; gap: 14px; margin: 22px 0 16px; padding: 20px; background: var(--tint); border-radius: 8px; } .sg .box2 h2 { margin: 0; } .box2 .link { padding: 0; min-height: 0; }
+
+/* หน้าชำระเงินและแนบสลิป */
+.payp .amt { font: 600 34px/1.3 var(--head); margin-top: 6px; } .pay2 { margin-top: 18px; align-items: start; } .pay2 h2 { font-size: 21px; } .pay2 .qr + .bk { margin-top: 18px; } .bk .no { font: 600 26px/1.4 var(--head); letter-spacing: .04em; } .bk .btn { margin-top: 12px; } .pay2 .box { margin: 0; }
+.slipb .up { position: relative; cursor: pointer; } .slipb .up:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; } .slipb .err:empty { display: none; }
+.mlx h3 { font-size: 19px; margin-bottom: 6px; } .mlx form { display: grid; gap: 12px; border-top: 1px solid var(--rule); padding-top: 16px; } .mlx form .err:empty { display: none; }
+@media (max-width: 720px) { body:has(.payp) .cb-f span:not(.vh) { display: none; } }

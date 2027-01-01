@@ -42,13 +42,29 @@ window.Account = (function () {
       row('ac-user', 'ชื่อผู้ใช้', '<input type="text" id="ac-user" value="' + esc(m.user) + '" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"><span class="hint">ใช้เข้าสู่ระบบแทนเบอร์โทรได้</span>') +
       row('ac-pick', 'คำนำหน้า', '<select id="ac-pick" data-title="ac-title"><option value="">เลือกคำนำหน้า</option>' + K.TITLES.map(function (x) { return '<option' + (x === t ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '<option value="+"' + (own ? ' selected' : '') + '>อื่น ๆ</option></select><div' + (own ? '' : ' hidden') + ' style="margin-top:10px"><input type="text" id="ac-title" aria-label="พิมพ์คำนำหน้า" value="' + esc(t) + '" maxlength="20"></div>') +
       row('ac-first', 'ชื่อ', '<input type="text" id="ac-first" value="' + esc(m.first) + '" autocomplete="given-name" maxlength="60">') + row('ac-last', 'นามสกุล', '<input type="text" id="ac-last" value="' + esc(m.last) + '" autocomplete="family-name" maxlength="60">') +
-      veil('ac-email', 'อีเมล', 'email', m.email, hideMail(m.email), 'autocomplete="email" maxlength="120"') + veil('ac-phone', 'หมายเลขโทรศัพท์', 'tel', K.phone(m.phone), hidePhone(m.phone), 'autocomplete="tel" inputmode="tel" maxlength="16"') +
+      '<div class="acr"><span>อีเมล</span><div><p class="vl"><span>' + esc(hideMail(m.email) || 'ยังไม่มี') + '</span><button type="button" class="link" data-mail aria-label="เปลี่ยนอีเมล">' + (m.email ? 'เปลี่ยน' : 'เพิ่ม') + '</button></p></div></div>' + veil('ac-phone', 'หมายเลขโทรศัพท์', 'tel', K.phone(m.phone), hidePhone(m.phone), 'autocomplete="tel" inputmode="tel" maxlength="16"') +
       '<div class="acr"><span></span><div><p class="err" role="alert"></p><button class="btn">บันทึก</button></div></div></form><div class="acph">' + K.photoBox(m) + '</div></div></div><p class="acx"><button type="button" class="link dl" data-gone>ลบบัญชี</button></p>', function (root) {
       K.wirePhoto(root, K.savePhoto);
       root.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { b.parentNode.nextElementSibling.hidden = false; b.parentNode.hidden = true; var i = root.querySelector('#' + b.dataset.open); i.focus(); i.select(); }); });
-      K.wire(root.querySelector('form'), function (v) { return K.check(v, 'ac-') || { op: 'save', title: v('ac-title'), first: v('ac-first'), last: v('ac-last'), phone: v('ac-phone'), user: v('ac-user'), email: v('ac-email') }; }, function (r) { K.keep(r.me); window.App.refresh(); done('บันทึกแล้ว'); });
+      K.wire(root.querySelector('form'), function (v) { return K.check(v, 'ac-') || { op: 'save', title: v('ac-title'), first: v('ac-first'), last: v('ac-last'), phone: v('ac-phone'), user: v('ac-user') }; }, function (r) { K.keep(r.me); window.App.refresh(); done('บันทึกแล้ว'); });
+      root.querySelector('[data-mail]').addEventListener('click', mailDialog);
       root.querySelector('[data-gone]').addEventListener('click', function () { U.confirm({ title: 'ลบบัญชีนี้', text: 'ชื่อ เบอร์โทร และที่อยู่ในบัญชีจะถูกลบและกู้คืนไม่ได้ คำสั่งซื้อที่ส่งให้ร้านแล้วยังอยู่กับร้าน', yes: 'ลบบัญชี', danger: true }).then(function (y) { if (y) K.ask({ op: 'remove' }).then(function () { K.forget(); done('ลบบัญชีแล้ว'); window.App.go('home'); }, fail); }); });
     });
+  }
+  // เปลี่ยนอีเมล: ต้องเป็นอีเมลจริง เลือกบัญชีใหม่ผ่าน Google หรือกดลิงก์ที่ส่งไปอีเมลใหม่ ระหว่างนั้นอีเมลเดิมยังใช้อยู่
+  function mailDialog() {
+    var m = M.me(), g = K.googleBox();
+    U.dialog({ key: 'mail', title: m.email ? 'เปลี่ยนอีเมล' : 'เพิ่มอีเมล', cls: 'small', body: '<div class="stack mlx">' + (m.email ? '<p>อีเมลเดิมยังใช้อยู่จนกว่าจะยืนยันอีเมลใหม่เสร็จ</p>' : '') + (g ? '<section class="solo"><h3>เชื่อมต่อ Gmail ใหม่</h3><p class="small">เลือกบัญชี Gmail ที่ต้องการใช้ ต่อไปปุ่ม Google จะเข้าด้วยบัญชีนี้</p>' + g + '</section>' : '') + '<div id="ml-box"></div><p class="err" id="ml-err" role="alert"></p></div>',
+      init: function (d, close) {
+        d.addEventListener('click', function (e) { if (e.target.closest('[data-chat]')) close(); });
+        var err = d.querySelector('#ml-err'), box = d.querySelector('#ml-box');
+        if (g) K.wireGoogle(d, function (c) { err.textContent = ''; K.ask(K.live ? { op: 'mail-google', credential: c } : { op: 'google', phone: m.phone, first: m.first, last: m.last }).then(function (r) { close(); saved(r, 'เปลี่ยนเป็น ' + esc(r.me.email) + ' แล้ว'); }, function (e) { err.textContent = K.why(e); }); });
+        (K.live ? K.ask({ op: 'canmail' }) : Promise.resolve({ on: false })).then(function (r) {
+          if (!r.on) { if (!g) box.innerHTML = '<p>ตอนนี้เปลี่ยนอีเมลเองยังไม่ได้ กรุณาแจ้งร้านทางแชท</p><button type="button" class="btn" data-chat="ขอเปลี่ยนอีเมลของบัญชี ">แชทกับร้าน</button>'; return; }
+          box.innerHTML = '<form novalidate><h3>' + (g ? 'หรือส่งลิงก์ไปที่อีเมลใหม่' : 'ส่งลิงก์ไปที่อีเมลใหม่') + '</h3>' + K.f('ml-to', 'อีเมลใหม่', 'email', '', 'autocomplete="email" maxlength="120"') + '<p class="err" role="alert"></p><button class="btn wide">ส่งลิงก์ยืนยัน</button></form>'; var to = '';
+          K.wire(box.querySelector('form'), function (v) { to = v('ml-to'); return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to) ? { op: 'mail-send', email: to } : K.WHY.email; }, function () { d.querySelector('.mlx').innerHTML = '<p role="status"><b>ส่งลิงก์ไปที่ ' + esc(to) + ' แล้ว</b></p><p>เปิดอีเมลแล้วกดลิงก์ภายใน 30 นาที ถ้าไม่เจอให้ดูในโฟลเดอร์สแปม</p>' + (m.email ? '<p>ระหว่างนี้อีเมลเดิมยังใช้ได้</p>' : ''); });
+        }, function (e) { if (!g) err.textContent = K.why(e); });
+      } });
   }
   function fail(e) { U.toast('<span>' + K.why(e) + '</span>'); }
 
@@ -97,13 +113,13 @@ window.Account = (function () {
 
   // ---------- การซื้อของฉัน ----------
   var TABS = [['all', 'ทั้งหมด'], ['pay', 'ที่ต้องชำระ'], ['send', 'ที่ต้องจัดส่ง'], ['get', 'ที่ต้องได้รับ'], ['done', 'สำเร็จแล้ว'], ['cancel', 'ยกเลิก']], tab = 'all', q = '';
-  function group(o) { return o.status === 'new' ? (o.pay === 'cod' ? 'send' : 'pay') : { paid: 'send', packing: 'send', shipped: 'get', done: 'done', cancel: 'cancel' }[o.status]; }
+  function group(o) { return o.status === 'new' ? (o.pay === 'cod' || o.slip ? 'send' : 'pay') : { paid: 'send', packing: 'send', shipped: 'get', done: 'done', cancel: 'cancel' }[o.status]; }
   function flat(s) { return String(s).toLowerCase().replace(/\s+/g, ''); }
   function card(o) {
     var b = S.brand(), end = /^(done|cancel)$/.test(o.status), id = esc(o.id);
-    return '<article class="acp po"><header><b>' + esc(b.name) + '</b><button type="button" class="btn sm" data-chat="สอบถามคำสั่งซื้อ ' + id + ' ">' + icon('chat', 19) + 'พูดคุย</button><span class="st ' + esc(o.status) + '">' + S.statusLabel(o.status) + '</span></header><p class="pid">คำสั่งซื้อ ' + id + ' · ' + U.dateTime(o.at) + (o.track ? '<br>เลขพัสดุ <b>' + esc(o.track) + '</b> <button type="button" class="link" data-copy="' + esc(o.track) + '">คัดลอก</button>' : '') + '</p><ul>' + o.items.map(function (i) {
+    return '<article class="acp po"><header><b>' + esc(b.name) + '</b><button type="button" class="btn sm" data-chat="สอบถามคำสั่งซื้อ ' + id + ' ">' + icon('chat', 19) + 'พูดคุย</button><span class="st ' + esc(o.status) + '">' + S.orderLabel(o) + '</span></header><p class="pid">คำสั่งซื้อ ' + id + ' · ' + U.dateTime(o.at) + (o.track ? '<br>เลขพัสดุ <b>' + esc(o.track) + '</b> <button type="button" class="link" data-copy="' + esc(o.track) + '">คัดลอก</button>' : '') + '</p><ul>' + o.items.map(function (i) {
       var p = S.product(i.pid), open = p && !p.hidden; return '<li>' + (p ? Shop.thumb(p) : '<div class="th">' + icon('box', 34) + '</div>') + '<div><h2>' + (open ? '<a href="#p-' + esc(i.pid) + '">' + esc(i.name) + '</a>' : esc(i.name)) + '</h2>' + (i.label ? '<p class="muted">ตัวเลือกสินค้า: ' + esc(i.label) + '</p>' : '') + '<p>x' + i.qty + '</p></div><span class="nb">' + money(i.price) + '</span></li>';
-    }).join('') + '</ul><footer><p>รวมการสั่งซื้อ: <b>' + money(o.total) + '</b>' + (o.ship == null ? '<small>ยังไม่รวมค่าจัดส่ง</small>' : '') + '</p><div class="btns"><button type="button" class="btn' + (end ? '' : ' ghost') + '" data-again="' + id + '">ซื้ออีกครั้ง</button><a class="btn' + (end ? ' ghost' : '') + '" href="#order-' + id + '">ดูรายละเอียด</a></div></footer></article>';
+    }).join('') + '</ul><footer><p>รวมการสั่งซื้อ: <b>' + money(o.total) + '</b>' + (o.ship == null ? '<small>ยังไม่รวมค่าจัดส่ง</small>' : '') + '</p><div class="btns"><button type="button" class="btn' + (end ? '' : ' ghost') + '" data-again="' + id + '">ซื้ออีกครั้ง</button>' + (Shop.canPay(o) ? '<a class="btn ghost" href="#order-' + id + '">ดูรายละเอียด</a><a class="btn" href="#pay-' + id + '">ชำระเงิน</a>' : '<a class="btn' + (end ? ' ghost' : '') + '" href="#order-' + id + '">ดูรายละเอียด</a>') + '</div></footer></article>';
   }
   function purchases() {
     return frame('orders', 'การซื้อของฉัน', '<h1 class="vh" tabindex="-1">การซื้อของฉัน</h1><div class="acp pot" role="group" aria-label="สถานะคำสั่งซื้อ">' + TABS.map(function (t) { return '<button type="button" id="pt-' + t[0] + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div class="poq">' + icon('search', 24) + '<input type="search" id="po-q" aria-label="ค้นหาคำสั่งซื้อ" placeholder="ค้นหาด้วยเลขคำสั่งซื้อ หรือชื่อสินค้า" maxlength="60" value="' + esc(q) + '"></div><div id="pol" aria-live="polite"></div>', function (root) {

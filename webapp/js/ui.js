@@ -140,5 +140,9 @@ window.UI = (function () {
     var out = c.toDataURL('image/webp', .86);
     return out.indexOf('data:image/webp') === 0 ? out : c.toDataURL('image/png'); // Safari ยังเขียน WebP ไม่ได้
   }
-  return { esc: esc, th: th, hold: hold, ASK: ASK, baht: baht, price: price, date: date, dateTime: dateTime, icon: icon, mark: mark, toast: toast, hush: hush, dialog: dialog, closeAll: closeAll, confirm: confirm, copyText: copyText, openImage: openImage, photo: photo, MON: MON };
+  // ภาพถ่ายทั้งใบ เช่น สลิป ไม่ตัดขอบ ย่อจนไม่เกินขนาดที่ส่งได้
+  function shrink(im, max, limit) {
+    var out, n = 0; do { var c = toCanvas(im, max), g = c.getContext('2d'); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', .82); max = Math.round(max * .8); } while (out.length > limit && ++n < 8); return out;
+  }
+  return { shrink: shrink, esc: esc, th: th, hold: hold, ASK: ASK, baht: baht, price: price, date: date, dateTime: dateTime, icon: icon, mark: mark, toast: toast, hush: hush, dialog: dialog, closeAll: closeAll, confirm: confirm, copyText: copyText, openImage: openImage, photo: photo, MON: MON };
 })();

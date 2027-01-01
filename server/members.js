@@ -3,6 +3,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { dropFile, read, update } from './db.js';
 import { keepImage } from './images.js';
 import { good, hashPass, isPass, same } from './auth.js';
+import { touch } from './online.js';
 import { purge, Stop, text } from './web.js';
 import { thai } from './logic.js';
 
@@ -52,7 +53,7 @@ export async function add(b, google) {
     made = { id: randomBytes(8).toString('hex'), v: 1, ...m, pass, ...(google ? { g: google.sub, ge: google.email } : {}), at: new Date().toISOString() };
     return learn({ ...d, day, n: n + 1, list: [made, ...d.list] });
   });
-  return made;
+  await touch(); return made;
 }
 export async function enter(name, pass) {
   const d = await all(), l = d ? d.list : [], n = low(name, 120), p = phoneOf(name), m = l.find((x) => (n.includes('@') ? x.email === n : /^[\d\s+()-]+$/.test(n) ? x.phone === p : x.user === n));
@@ -60,9 +61,10 @@ export async function enter(name, pass) {
 }
 export async function byGoogle(sub) { const d = await all(); return (d && d.list.find((x) => x.g === sub)) || null; }
 export async function edit(id, fn) {
-  let out; await update('members', (d) => { const m = d && d.list.find((x) => x.id === id); if (!m) throw new Stop(401, 'login'); out = fn(m, d) || m; return learn(d); }); return out;
+  let out; await update('members', (d) => { const m = d && d.list.find((x) => x.id === id); if (!m) throw new Stop(401, 'login'); out = fn(m, d) || m; return learn(d); }); await touch(); return out;
 }
-export const save = (id, b) => edit(id, (m, d) => { const n = clean(b); free(d.list, n, id); Object.assign(m, n); });
+// อีเมลเปลี่ยนจากฟอร์มตรง ๆ ไม่ได้ ต้องยืนยันว่าเป็นของจริงก่อน (useMail, linkMail)
+export const save = (id, b) => edit(id, (m, d) => { const n = clean({ ...b, email: m.email }); free(d.list, n, id); Object.assign(m, n); });
 // สมุดที่อยู่: รายการแรกคือค่าเริ่มต้น บัญชีเก่าที่มีที่อยู่เดียวอ่านเป็นรายการแรก
 const BOOK_MAX = 10, PART = [['name', 80], ['phone', 20], ['detail', 160], ['subdistrict', 60], ['district', 60], ['province', 60], ['zip', 5]];
 const book = (m) => m.addrs || (m.addr ? [{ id: 'first', name: (m.title || '') + m.first + ' ' + m.last, phone: m.phone, ...m.addr }] : []);
@@ -80,7 +82,7 @@ export const putAddress = (id, a, key, top) => edit(id, (m) => {
 });
 export const topAddress = (id, key) => edit(id, (m) => { const l = book(m), a = l.find((x) => x.id === key); if (!a) throw new Stop(404, 'address-gone'); keepBook(m, [a, ...l.filter((x) => x !== a)]); });
 export const dropAddress = (id, key) => edit(id, (m) => keepBook(m, book(m).filter((x) => x.id !== key)));
-export const password = (id, old, pass) => { good(pass); return edit(id, (m) => { if (m.pass && !isPass(old, m.pass)) throw new Stop(403, 'pass'); m.pass = hashPass(pass); m.v++; }); };
+export const password = (id, old, pass) => { good(pass); return edit(id, (m) => { if (m.pass && !isPass(old, m.pass)) throw new Stop(403, 'pass'); m.pass = hashPass(pass); m.pw = new Date().toISOString(); m.v++; }); };
 // ลิงก์ตั้งรหัสใหม่: เซ็นชื่อไว้ ไม่ต้องเก็บ ใช้ได้ 30 นาที และครั้งเดียว เพราะเปลี่ยนรหัสแล้ว v เปลี่ยน
 const signReset = (m, x) => createHmac('sha256', secret).update(`reset.${x}.${m.v}.${m.email}`).digest('base64url');
 export async function forgot(name) {
@@ -89,13 +91,26 @@ export async function forgot(name) {
 }
 export async function useReset(token, pass) {
   const t = /^((\w{16})\.(\d{13}))\.([\w-]{43})$/.exec(text(token, 120)), pw = hashPass(good(pass)); if (!t || +t[3] < Date.now()) throw new Stop(403, 'reset-old'); await all();
-  let out; await update('members', (d) => { const m = d && d.list.find((x) => x.id === t[2]); if (!m || !same(t[4], signReset(m, t[1]))) throw new Stop(403, 'reset-old'); m.pass = pw; m.v++; out = m; return learn(d); }); return out;
+  let out; await update('members', (d) => { const m = d && d.list.find((x) => x.id === t[2]); if (!m || !same(t[4], signReset(m, t[1]))) throw new Stop(403, 'reset-old'); m.pass = pw; m.pw = new Date().toISOString(); m.v++; out = m; return learn(d); }); await touch(); return out;
 }
+// เปลี่ยนอีเมล: ส่งลิงก์ไปที่อีเมลใหม่ อีเมลเดิมใช้ต่อจนกว่าจะกดลิงก์ ใช้ได้ 30 นาทีและครั้งเดียว เพราะเปลี่ยนแล้ว m.email ไม่ตรงกับที่เซ็นไว้
+const signMail = (m, x) => createHmac('sha256', secret).update(`mail.${x}.${m.v}.${m.email}`).digest('base64url');
+const isMail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e), freeMail = (d, id, email) => { if (d.list.some((x) => x.id !== id && x.email === email)) throw new Stop(409, 'email-used'); };
+export async function askMail(m, to) {
+  const email = low(to, 120); if (!isMail(email)) throw new Stop(400, 'email'); if (email === m.email) throw new Stop(409, 'email-same'); freeMail(await all(), m.id, email);
+  const x = `${m.id}.${Date.now() + 30 * 60e3}.${Buffer.from(email).toString('base64url')}`; return { email, token: `${x}.${signMail(m, x)}` };
+}
+export async function useMail(token) {
+  const t = /^((\w{16})\.(\d{13})\.([\w-]{6,200}))\.([\w-]{43})$/.exec(text(token, 300)), old = () => new Stop(403, 'mail-old'); if (!t || +t[3] < Date.now()) throw old(); await all();
+  const email = Buffer.from(t[4], 'base64url').toString('utf8'); await update('members', (d) => { const m = d && d.list.find((x) => x.id === t[2]); if (!m || !same(t[5], signMail(m, t[1]))) throw old(); freeMail(d, m.id, email); m.email = email; return learn(d); }); await touch(); return email;
+}
+// เชื่อม Gmail ใหม่ด้วยปุ่ม Google: Google ยืนยันให้แล้ว บัญชี Google เดิมที่เคยผูกไว้เข้าไม่ได้อีก
+export const linkMail = (id, g) => edit(id, (m, d) => { if (!g.email) throw new Stop(403, 'google'); if (d.list.some((x) => x.id !== id && x.g === g.sub)) throw new Stop(409, 'google-used'); freeMail(d, id, g.email); m.g = g.sub; m.ge = g.email; m.email = g.email; });
 // ร้านตั้งรหัสชั่วคราวให้ลูกค้าที่ลืม เครื่องที่เข้าค้างไว้ออกทั้งหมด
-export const reset = (id, pass) => { const pw = hashPass(good(pass)); return edit(id, (m) => { m.pass = pw; m.v++; }); };
+export const reset = (id, pass) => { const pw = hashPass(good(pass)); return edit(id, (m) => { m.pass = pw; m.pw = new Date().toISOString(); m.v++; }); };
 export const link = (id, g) => edit(id, (m, d) => { if (d.list.some((x) => x.id !== id && x.g === g.sub)) throw new Stop(409, 'google-used'); m.g = g.sub; m.ge = g.email; });
 async function drop(photo) { if (!photo) return; try { await dropFile('img/' + photo.slice(2)); } catch (e) { console.error('photo', e.message); } await purge('img-' + photo.slice(2, 34)); }
-export async function remove(id) { let old = ''; await update('members', (d) => { if (!d) return; const m = d.list.find((x) => x.id === id); old = (m && m.photo) || ''; return { ...d, list: d.list.filter((x) => x !== m) }; }); await drop(old); }
+export async function remove(id) { let old = ''; await update('members', (d) => { if (!d) return; const m = d.list.find((x) => x.id === id); old = (m && m.photo) || ''; return { ...d, list: d.list.filter((x) => x !== m) }; }); await touch(); await drop(old); }
 // รูปโปรไฟล์: ส่งค่าว่างเพื่อลบ เปลี่ยนได้วันละ 5 ครั้ง กันพื้นที่เก็บข้อมูลแบบฟรีเต็ม
 export async function photo(m, img) {
   const day = thai().slice(0, 10), full = (x) => { if (img && x.pd === day && x.pn >= 5) throw new Stop(429, 'photo-slow'); }; full(m);
@@ -106,4 +121,4 @@ export async function photo(m, img) {
 
 export const show = (m) => ({ title: m.title || '', photo: m.photo || '', first: m.first, last: m.last, phone: m.phone, user: m.user, email: m.email, google: m.g ? m.ge || true : '', pass: !!m.pass, addrs: book(m) });
 // รายชื่อสำหรับหลังบ้าน ไม่มีรหัสผ่าน
-export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: m.photo || '', phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at })) : []);
+export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: m.photo || '', phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at, pw: m.pw || '' })) : []);

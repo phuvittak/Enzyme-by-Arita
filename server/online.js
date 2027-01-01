@@ -12,3 +12,7 @@ export async function beat(id) {
   return was > 0;
 }
 export async function seen() { const now = Date.now(); return { now, on: Object.fromEntries(fresh(await getCache().get(KEY), now)) }; }
+// เวลาที่ข้อมูลสมาชิกเปลี่ยนล่าสุด หลังบ้านเทียบกับเวลาที่โหลด ถ้าเก่ากว่าจึงค่อยอ่านข้อมูลใหม่
+const CHANGED = 'eba-members-1';
+export async function touch() { try { await getCache().set(CHANGED, Date.now(), { ttl: 7 * 86400 }); } catch (e) { console.error('touch', e.message); } }
+export async function changedAt() { return +(await getCache().get(CHANGED)) || 0; }

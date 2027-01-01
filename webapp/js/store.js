@@ -165,6 +165,9 @@ window.Store = (function () {
     { id: 'new', label: 'รอร้านยืนยัน' }, { id: 'paid', label: 'ชำระเงินแล้ว' }, { id: 'packing', label: 'เตรียมจัดส่ง' },
     { id: 'shipped', label: 'จัดส่งแล้ว' }, { id: 'done', label: 'สำเร็จ' }, { id: 'cancel', label: 'ยกเลิก' }
   ];
+  // โอนแล้วแนบสลิป แต่ร้านยังไม่ได้ตรวจเงินเข้า ยังเป็นสถานะ new อยู่
+  function checking(o) { return o.status === 'new' && !!o.slip; }
+  function orderLabel(o) { return checking(o) ? 'รอร้านตรวจเงินเข้า' : statusLabel(o.status); }
   function statusLabel(id) { var s = STATUS.find(function (x) { return x.id === id; }); return s ? s.label : id; }
   function orders() { return get('orders', []); }
   function order(id) { return orders().find(function (o) { return o.id === id; }) || null; }
@@ -339,7 +342,7 @@ window.Store = (function () {
     brand: brand, saveBrand: owner('saveBrand', saveBrand),
     products: products, product: product, variant: variant, saveProduct: owner('saveProduct', saveProduct), resetProduct: owner('resetProduct', resetProduct), saveCosts: owner('saveCosts', saveCosts), costText: costText, undoMigrate: owner('undoMigrate', undoMigrate), readCosts: readCosts, edited: edited, priced: priced, minPrice: minPrice, stockOf: stockOf, canBuy: canBuy,
     cart: cart, setQty: setQty, addToCart: addToCart, cartCount: cartCount, cartSum: cartSum, shipFee: shipFee, payOptions: payOptions, PAY: PAY,
-    STATUS: STATUS, statusLabel: statusLabel, orders: orders, order: order, placeOrder: placeOrder, updateOrder: owner('updateOrder', updateOrder), removeOrders: owner('removeOrders', removeOrders), addressText: addressText, orderText: orderText, readOrderText: readOrderText, importOrder: owner('importOrder', importOrder), newId: newId, lineOf: lineOf, saveOrders: saveOrders,
+    STATUS: STATUS, statusLabel: statusLabel, orderLabel: orderLabel, checking: checking, orders: orders, order: order, placeOrder: placeOrder, updateOrder: owner('updateOrder', updateOrder), removeOrders: owner('removeOrders', removeOrders), addressText: addressText, orderText: orderText, readOrderText: readOrderText, importOrder: owner('importOrder', importOrder), newId: newId, lineOf: lineOf, saveOrders: saveOrders,
     logAsk: logAsk, publishText: publishText, exportAll: exportAll, importAll: owner('importAll', importAll), wipe: wipe
   };
 })();

@@ -29,6 +29,7 @@ window.Net = (function () {
       return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return call('api/order', body); });
     }).then(function (r) { S.keepBought(r.order); S.clearCart(); S.drop('sending'); return r.order; }, function (e) { if (e.data && e.data.shop) S.republish(e.data.shop); throw e; });
   }
+  function slip(o, img) { return call('api/slip', { id: o.id, phone: o.customer.phone, img: img }, 40000).then(function (r) { S.keepBought(r.order, true); return r.order; }); }
   function track(list) {
     return call('api/track', { list: list }).then(function (r) {
       var fresh = r.orders.filter(function (o) { var was = S.seen(o.id); return !was || JSON.stringify(was) !== JSON.stringify(o); });
@@ -85,9 +86,12 @@ window.Net = (function () {
   var shop = {}, talks = [], people = [], ledger = {}, me = null, noted = false;
   function load() {
     return admin({ op: 'load', all: all || undefined, notes: !noted }).then(function (r) {
-      if (r.notes) { window.OWNER_NOTES = r.notes.notes; window.OWNER_ASK = r.notes.ask; } noted = true; files = {}; adopt(r); return r;
+      if (r.notes) { window.OWNER_NOTES = r.notes.notes; window.OWNER_ASK = r.notes.ask; } noted = true; files = {}; adopt(r); loaded = r.now || 0; return r;
     });
   }
+  // หน้าสรุปลูกค้า: ลูกค้าแก้ข้อมูลหลังจากที่โหลดไว้ หรือโหลดไว้นานเกินครึ่งชั่วโมง ให้อ่านใหม่
+  var loaded = 0, loading = false;
+  function latest(v, now) { if (loading || pending() || typing() || out || !loaded || !(v > loaded || now - loaded > 18e5)) return; loading = true; load().then(redraw, function () {}).then(function () { loading = false; }); }
   // สิทธิ์ของคนที่เข้าหลังบ้านอยู่ หน้าตัวอย่างที่ไม่มีเซิร์ฟเวอร์เห็นได้ทุกหน้า
   function can(k) { return !on || !me || me.owner || (k !== 'owner' && me.can.indexOf(k) > -1); }
   function who() { return !on || !me ? { owner: true, name: '' } : me; }
@@ -106,11 +110,13 @@ window.Net = (function () {
   function look() {
     if (!S.inside() || document.hidden || pending() || out) return;
     tick().then(function (v) {
-      if (v === version || pending()) return; var had = {}, told = waiting(); S.orders().forEach(function (o) { had[o.id] = 1; });
+      if (v === version || pending()) return; var had = {}, slips = {}, told = waiting(); S.orders().forEach(function (o) { had[o.id] = 1; if (o.slip) slips[o.slip] = 1; });
       return load().then(function () {
         version = v; var fresh = S.orders().filter(function (o) { return !had[o.id] && o.web; });
         if (typing()) window.App.brandChanged(); else redraw();
         if (!fresh.length && waiting() > told) { bell(); note(icon('chat') + '<span>มีข้อความใหม่จากลูกค้า</span>', 9000); window.dispatchEvent(new CustomEvent('talk')); }
+        var paid = S.orders().filter(function (o) { return S.checking(o) && !slips[o.slip]; });
+        if (paid.length && !fresh.length) { bell(); note(icon('bill') + '<span>ลูกค้าแนบสลิปแล้ว ' + (paid.length > 1 ? paid.length + ' รายการ' : esc(paid[0].customer.name) + ' ' + U.baht(paid[0].total) + ' บาท') + ' กรุณาตรวจเงินเข้า</span>', 9000); }
         if (fresh.length) { bell(); note(icon('bill') + '<span>คำสั่งซื้อใหม่ ' + (fresh.length > 1 ? fresh.length + ' รายการ' : esc(fresh[0].customer.name) + ' ' + U.baht(fresh[0].total) + ' บาท') + '</span>', 9000); }
       });
     }).catch(function (e) { if (e.status === 401) { out = true; again(); } });
@@ -176,5 +182,5 @@ window.Net = (function () {
       } });
   }
 
-  return { can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { slip: slip, latest: latest, can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

@@ -30,6 +30,7 @@ window.Member = (function () {
   var WHY = { pass: 'ชื่อหรือรหัสผ่านไม่ถูกต้อง', slow: 'ลองหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่', weak: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัว', name: 'กรุณากรอกชื่อและนามสกุล', phone: 'กรุณากรอกเบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0',
     user: 'ชื่อผู้ใช้ต้องมี 3–30 ตัว เว้นวรรคไม่ได้ และต้องมีตัวอักษรอย่างน้อยหนึ่งตัว', email: 'อีเมลไม่ถูกต้อง', 'phone-used': 'เบอร์นี้สมัครไว้แล้ว เข้าสู่ระบบได้เลย', 'user-used': 'ชื่อผู้ใช้นี้มีคนใช้แล้ว', 'email-used': 'อีเมลนี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่าน แล้วเชื่อม Google ในหน้าเปลี่ยนรหัสผ่าน',
     'google-used': 'บัญชี Google นี้ผูกกับสมาชิกคนอื่นแล้ว', google: 'Google ยืนยันตัวไม่สำเร็จ กรุณาลองอีกครั้ง',
+    'email-same': 'เป็นอีเมลเดียวกับที่ใช้อยู่แล้ว', 'mail-old': 'ลิงก์นี้หมดอายุหรือใช้ไปแล้ว กรุณาขอเปลี่ยนอีเมลใหม่อีกครั้ง',
     'reset-old': 'ลิงก์นี้หมดอายุหรือใช้ไปแล้ว กรุณาขอลิงก์ใหม่', 'mail-fail': 'ส่งอีเมลไม่สำเร็จ กรุณาลองอีกครั้ง หรือแจ้งร้านทางแชท', 'mail-off': 'ร้านยังไม่ได้เปิดส่งอีเมล กรุณาแจ้งร้านทางแชท',
     address: 'กรุณากรอกที่อยู่ให้ครบ', 'address-full': 'เก็บที่อยู่ได้สูงสุด 10 ที่ กรุณาลบที่ไม่ใช้ก่อน', 'address-gone': 'ที่อยู่นี้ถูกลบไปแล้ว กรุณาโหลดหน้าใหม่' };
   function why(e) { return WHY[e.message] || 'ติดต่อร้านผ่านเว็บไม่ได้ กรุณาลองอีกครั้ง'; }
@@ -163,15 +164,27 @@ window.Member = (function () {
     return { title: 'ตั้งรหัสผ่านใหม่', html: page('ตั้งรหัสผ่านใหม่', 'ตั้งแล้วเครื่องอื่นที่เข้าค้างไว้จะออกจากระบบ', form(pass('rs-new', 'รหัสผ่านใหม่', 'new-password', 'อย่างน้อย 8 ตัว') + pass('rs-two', 'รหัสผ่านใหม่อีกครั้ง', 'new-password'), 'บันทึกรหัสผ่าน') + '<p class="alt"><a class="link" href="#forgot">ขอลิงก์ใหม่</a></p>'),
       after: function (root) { wire(root.querySelector('form'), function () { var n = root.querySelector('#rs-new').value; return n.length < 8 ? WHY.weak : n !== root.querySelector('#rs-two').value ? 'รหัสผ่านทั้งสองช่องไม่ตรงกัน' : { op: 'reset', token: code, password: n }; }, function (r) { code = ''; if (me() && me().user !== r.me.user) forget(); welcome(r, 'ตั้งรหัสผ่านใหม่แล้ว'); }); } };
   }
+  // เปิดจากลิงก์ในอีเมลใหม่ เปิดจากเครื่องไหนก็ได้ ไม่ต้องเข้าสู่ระบบ
+  var mailCode = '';
+  function newMail(t) {
+    if (t) { mailCode = t; history.replaceState(null, '', '#mail-'); }
+    return { title: 'ยืนยันอีเมลใหม่', html: page('ยืนยันอีเมลใหม่', mailCode ? 'กดปุ่มด้านล่างเพื่อเปลี่ยนอีเมลของบัญชีมาเป็นอีเมลนี้' : WHY['mail-old'], mailCode ? '<form novalidate style="margin-top:22px"><p class="err" role="alert"></p><button class="btn wide">ยืนยันอีเมลนี้</button></form>' : '<p class="alt"><a class="link" href="#account">บัญชีของฉัน</a></p>'), after: function (root) {
+      var fm = root.querySelector('form'); if (!fm) return;
+      wire(fm, function () { return { op: 'mail-use', token: mailCode }; }, function (r) {
+        mailCode = ''; root.querySelector('.sgc').innerHTML = '<h1 tabindex="-1">เปลี่ยนอีเมลแล้ว</h1><p>บัญชีนี้ใช้ ' + esc(r.email) + ' แล้ว</p><p style="margin-top:22px"><a class="btn wide" href="' + (me() ? '#account">บัญชีของฉัน' : '#login">เข้าสู่ระบบ') + '</a></p>';
+        if (me()) ask({ op: 'me' }).then(function (x) { keep(x.me); }, function () {});
+      });
+    } };
+  }
   // ร้านเปิดให้เฉพาะสมาชิกสั่งซื้อ ของในตะกร้ายังอยู่ เข้าสู่ระบบแล้วกลับมาสั่งต่อได้
   function needed() { return { title: 'เข้าสู่ระบบก่อนสั่งซื้อ', html: page('เข้าสู่ระบบก่อนสั่งซื้อ', 'ร้านรับคำสั่งซื้อจากสมาชิก สินค้าในตะกร้ายังอยู่ครบ', '<div class="stack" style="margin-top:22px"><a class="btn wide" href="#login">เข้าสู่ระบบ</a><a class="btn ghost wide" href="#register">สมัครสมาชิก</a></div>') }; }
   var NOTE = '<p class="alt small muted">ร้านใช้ข้อมูลนี้เพื่อจัดส่งและติดต่อเรื่องคำสั่งซื้อ <a href="#privacy">ความเป็นส่วนตัว</a></p>';
   function privacy() {
     var b = S.brand();
     return { title: 'ความเป็นส่วนตัว', html: '<section class="wrap band"><div class="sgc" style="max-width:680px"><h1 tabindex="-1">ความเป็นส่วนตัว</h1>' + [
-      ['ข้อมูลที่ร้านเก็บ', 'คำนำหน้า ชื่อ นามสกุล เบอร์โทรศัพท์ ที่อยู่จัดส่ง รายการสั่งซื้อ และข้อความหรือรูปที่ส่งในแชท สมาชิกมีอีเมลและชื่อผู้ใช้ และใส่รูปโปรไฟล์ได้ รหัสผ่านเก็บแบบเข้ารหัส ร้านเปิดดูไม่ได้'],
+      ['ข้อมูลที่ร้านเก็บ', 'คำนำหน้า ชื่อ นามสกุล เบอร์โทรศัพท์ ที่อยู่จัดส่ง รายการสั่งซื้อ ข้อความหรือรูปที่ส่งในแชท และสลิปการโอนที่แนบ สมาชิกมีอีเมลและชื่อผู้ใช้ และใส่รูปโปรไฟล์ได้ รหัสผ่านเก็บแบบเข้ารหัส ร้านเปิดดูไม่ได้'],
       ['เวลาที่เข้าเว็บ', 'ร้านเห็นวันเวลาที่สมาชิกสมัคร และเห็นว่าสมาชิกกำลังเปิดเว็บอยู่หรือเพิ่งออกไปภายในหนึ่งชั่วโมง ไม่เก็บว่าดูหน้าไหน'],
-      ['ใช้ทำอะไร', 'ใช้จัดส่งสินค้า ตอบคำถาม และติดต่อเรื่องคำสั่งซื้อ อีเมลใช้ส่งลิงก์ตั้งรหัสผ่านใหม่ ร้านไม่ขายข้อมูลให้ผู้อื่น และส่งชื่อ เบอร์ ที่อยู่ให้บริษัทขนส่งเท่าที่จำเป็น'],
+      ['ใช้ทำอะไร', 'ใช้จัดส่งสินค้า ตอบคำถาม และติดต่อเรื่องคำสั่งซื้อ สลิปใช้ตรวจเงินเข้า อีเมลใช้ยืนยันตัวและส่งลิงก์ตั้งรหัสผ่านใหม่ ร้านไม่ขายข้อมูลให้ผู้อื่น และส่งชื่อ เบอร์ ที่อยู่ให้บริษัทขนส่งเท่าที่จำเป็น'],
       ['เข้าสู่ระบบด้วย Google', 'ร้านได้รับเฉพาะชื่อและอีเมลจาก Google ไม่เห็นรหัสผ่านและไม่เข้าถึงข้อมูลอื่นในบัญชี'],
       ['ขอดูหรือลบข้อมูล', 'ลบบัญชีได้เองที่หน้าบัญชีของฉัน ส่วนคำสั่งซื้อและแชท แจ้งร้านให้ลบได้' + (b.phone ? ' ทางแชทหรือโทร ' + b.phone : ' ทางแชท')]
     ].map(function (x) { return '<h2 style="font-size:23px;margin:26px 0 4px">' + x[0] + '</h2><p>' + U.th(x[1]) + '</p>'; }).join('') + '</div></section>' };
@@ -181,6 +194,6 @@ window.Member = (function () {
   // บอกร้านว่ากำลังเปิดเว็บอยู่ นาทีละครั้งเฉพาะแท็บที่กำลังดู หลายแท็บนับเป็นครั้งเดียว
   function here() { if (!live || document.hidden || !me() || Math.abs(Date.now() - S.get('hereAt', 0)) < 50000) return; S.set('hereAt', Date.now()); Net.member({ op: 'here' }).catch(function () {}); }
   if (live) { setTimeout(here, 1500); setInterval(here, 60000); document.addEventListener('visibilitychange', here); }
-  return { needed: needed, expired: function () { S.drop('member'); window.App.brandChanged(); }, me: me, full: full, button: button, login: login, register: register, forgot: forgot, reset: reset, same: same, pick: pick,
+  return { newMail: newMail, needed: needed, expired: function () { S.drop('member'); window.App.brandChanged(); }, me: me, full: full, button: button, login: login, register: register, forgot: forgot, reset: reset, same: same, pick: pick,
     kit: { live: live, ask: ask, why: why, keep: keep, forget: forget, face: face, phone: phone, digits: digits, photoBox: photoBox, wirePhoto: wirePhoto, savePhoto: savePhoto, TITLES: TITLES, f: f, pass: pass, form: form, wire: wire, check: check, WHY: WHY, googleBox: googleBox, wireGoogle: wireGoogle }, privacy: privacy, orders: orders, placed: placed };
 })();

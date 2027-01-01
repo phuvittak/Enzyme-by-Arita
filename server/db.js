@@ -14,8 +14,8 @@ const access = 'private';
 
 const onBlob = {
   async read(name) {
-    const r = await blob.get(`${ENV}/${name}`, { access, useCache: false });
-    return r && r.stream ? { body: Buffer.from(await new Response(r.stream).arrayBuffer()), etag: r.blob.etag, type: r.blob.contentType } : null;
+    const r = await blob.get(`${ENV}/${name}`, { access, useCache: false, headers: { 'Accept-Encoding': 'identity' } });
+    return r && r.stream ? { body: Buffer.from(await new Response(r.stream).arrayBuffer()), etag: r.blob.etag.replace(/^W\//, ''), type: r.blob.contentType } : null; // คำตอบที่บีบอัดมี W/ นำหน้า ใช้เทียบตอนเขียนไม่ได้
   },
   async write(name, body, type, etag) {
     try {
@@ -56,6 +56,7 @@ export async function update(name, fn) {
     catch (e) { if (!(e instanceof Conflict)) throw e; }
     await new Promise((ok) => setTimeout(ok, 40 * 1.6 ** i * (0.5 + Math.random())));
   }
+  console.error('busy', name);
   throw new Busy();
 }
 

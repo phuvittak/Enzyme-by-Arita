@@ -27,6 +27,9 @@ async function load(n, withNotes) {
   return { shop: open(shop).dump(), notes: extra, orders: Object.fromEntries(files.map((f, i) => [f, docs[i] ? docs[i].list : []])), months: n };
 }
 
+// ตั้งรหัสครั้งแรก: ลบคำสั่งซื้อที่ใช้ทดสอบก่อนเปิดร้าน
+const tidy = () => Promise.all(months(2).map((f) => update(f, (d) => { const list = d ? d.list.filter((o) => !(o.customer.name === 'ทดสอบระบบ' && o.customer.phone === '0800000000')) : []; return d && list.length < d.list.length ? { n: list.length, list } : undefined; }))).catch((e) => console.error('tidy', e.message));
+
 async function run(ops) {
   if (!Array.isArray(ops) || !ops.length || ops.length > 80) throw new Stop(400, 'ops');
   const todo = {}, shopOps = []; const at = (id) => { const f = fileOf(id); if (!f) throw new Stop(400, 'id'); return (todo[f] = todo[f] || []); };
@@ -64,7 +67,7 @@ export default post(async (b, req) => {
   const ip = ipOf(req), enter = (a) => json({ ok: true }, 200, { 'Set-Cookie': cookie(a) });
   switch (b.op) {
     case 'state': { limit('state ' + ip, 60, 10); const a = await account(); return json({ in: await inside(req), set: !!a, link: b.token ? await canSetup(b.token) : undefined }); }
-    case 'setup': { limit('setup ' + ip, 10, 15); const a = await setup(b.token, b.password); try { const n = notes(b.token); if (n) await update('notes', () => n); } catch (e) { console.error('notes', e.message); } return enter(a); }
+    case 'setup': { limit('setup ' + ip, 10, 15); const first = !(await account(true)), a = await setup(b.token, b.password); if (first) await tidy(); try { const n = notes(b.token); if (n) await update('notes', () => n); } catch (e) { console.error('notes', e.message); } return enter(a); }
     case 'login': { limit('login', 60, 15); limit('login ' + ip, 8, 15); const a = await login(b.password); forget('login ' + ip); return enter(a); }
     case 'logout': return json({ ok: true }, 200, { 'Set-Cookie': noCookie });
   }

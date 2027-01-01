@@ -1,0 +1,14 @@
+{
+  "name": "enzyme-by-arita",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "dev": "node server/dev.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/blob": "3.0.1",
+    "@vercel/functions": "4.0.9"
+  }
+}

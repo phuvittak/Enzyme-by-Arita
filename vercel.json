@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "webapp",
+  "regions": ["sin1"],
+  "functions": { "api/*.js": { "includeFiles": "{webapp/data/products.js,webapp/data/brand.js,webapp/js/qr.js,webapp/js/store.js,server/setup.json}", "maxDuration": 20 } },
+  "redirects": [{ "source": "/admin", "destination": "/#admin", "permanent": false }],
+  "rewrites": [
+    { "source": "/data/published.js", "destination": "/api/published" },
+    { "source": "/i/:name", "destination": "/api/img?name=:name" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    },
+    { "source": "/((?!api/|i/|img/|data/published).*)", "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }] },
+    { "source": "/img/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
+  ]
+}

@@ -352,3 +352,6 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
   .acr { grid-template-columns: minmax(0, 1fr); gap: 4px; } .acr > label { padding: 0; text-align: left; } .acr > span { display: none; } .adl li { flex-direction: column; gap: 8px; } .adb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
   .po li { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 12px; } .po .th { grid-row: auto; } .po header .btn { padding-inline: 10px; } .po footer .btns .btn { flex: 1; padding-inline: 10px; }
 }
+/* ช่องรหัสผ่าน: ปุ่มดูรหัสและลืมรหัสผ่านอยู่ในช่อง */
+.pwf { position: relative; } .pwf input { padding-right: 56px; } .pw2 input { padding-right: 172px; } .pwb { position: absolute; top: 33px; right: 5px; height: 50px; display: flex; align-items: center; gap: 10px; } .pwb .link { padding: 0 9px 0 12px; min-height: 28px; border-left: 1px solid var(--rule); font-size: 15px; text-decoration: none; white-space: nowrap; } .pwb .link:hover { text-decoration: underline; }
+[data-eye] { position: relative; } [data-eye][aria-pressed=false]::after { content: ""; position: absolute; width: 25px; height: 2px; background: currentColor; transform: rotate(-38deg); } .sg form .ck { margin-top: -6px; } .sg .gg { margin-top: 0; } .gg .or2 { margin: 0 0 16px; } .sgc > form ~ .alt { text-align: center; } .newm { margin-top: 20px !important; }

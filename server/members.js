@@ -14,7 +14,8 @@ let secret = null;
 const learn = (d) => { if (d) secret = d.secret; return d; };
 export const all = async () => learn(await read('members'));
 const sign = (s, x) => createHmac('sha256', s).update('member.' + x).digest('base64url');
-export const cookie = (m) => { const x = `${m.id}.${m.v}.${Date.now() + DAYS * 864e5}`; return `em=${x}.${sign(secret, x)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict`; };
+// ไม่จดจำ: ไม่มี Max-Age เบราว์เซอร์ทิ้งเมื่อปิด และใช้ได้ไม่เกินหนึ่งวัน
+export const cookie = (m, stay = true) => { const x = `${m.id}.${m.v}.${Date.now() + (stay ? DAYS : 1) * 864e5}`; return `em=${x}.${sign(secret, x)}; Path=/;${stay ? ` Max-Age=${DAYS * 86400};` : ''} HttpOnly; Secure; SameSite=Strict`; };
 export const noCookie = 'em=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict';
 // อ่านจากคุกกี้อย่างเดียว ใช้ติดชื่อสมาชิกกับคำสั่งซื้อ
 export async function whoId(req) {

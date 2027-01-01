@@ -93,6 +93,7 @@ test('สมาชิก: เข้าได้สามทาง ชื่อ�
   const r = await mem('register', a); assert.equal(r.status, 200); assert.equal(r.me.phone, '0810000002'); assert.match(r.cookie, /^em=.*HttpOnly; Secure; SameSite=Strict/);
   for (const [k, e] of [['phone', 'phone-used'], ['user', 'user-used'], ['email', 'email-used']]) { const r2 = await call('member', { op: 'register', first: 'ข', last: 'ค', phone: '0810000003', user: 'khor03', email: 'khor@example.com', password: a.password, [k]: a[k] }, { who: false }); assert.deepEqual([r2.status, r2.error], [409, e]); }
   for (const name of ['0810000002', '081-000-0002', 'somjai@example.com', 'สมใจ99']) assert.equal((await call('member', { op: 'login', name, password: a.password }, { who: false })).status, 200, name);
+  assert.ok(!/Max-Age/.test((await call('member', { op: 'login', name: 'สมใจ99', password: a.password, keep: false }, { who: false })).cookie)); assert.match(r.cookie, /Max-Age/);
   assert.equal((await mem('login', { name: 'สมใจ99', password: 'ผิดแน่นอน' })).status, 403); assert.equal((await mem('login', { name: 'ไม่มีคนนี้', password: a.password })).status, 403);
   jar = me; const f = form({ items: [{ pid: 'chimi-ok', vid: S.product('chimi-ok').variants[0].id, qty: 1 }] }); const o = await call('order', f); jar = shop; assert.equal(o.status, 200); assert.equal(o.order.mb, true); assert.equal(o.order.m, undefined);
   const l = await mem('orders'); assert.deepEqual(l.orders.map((x) => x.id), [f.id]); assert.ok(!JSON.stringify(l).includes('cost'));

@@ -134,7 +134,7 @@ window.Office = (function () {
 
   // ---------- คำตอบอัตโนมัติ ----------
   function unanswered() {
-    var n = {}; S.chats().forEach(function (t) { t.m.forEach(function (x) { var q = (x.t || '').trim(); if (x.w === 'c' && q.length > 3 && !Shop.askResult(q, { quiet: true, max: 1 })) n[q] = (n[q] || 0) + 1; }); });
+    var n = {}; S.chats().forEach(function (t) { t.m.forEach(function (x) { var q = (x.t || '').trim(); if (x.w === 'c' && (t.src !== 'line' || x.n) && q.length > 3 && !Shop.askResult(q, { quiet: true, max: 1 })) n[q] = (n[q] || 0) + 1; }); });
     S.get('asked', []).forEach(function (x) { if (!Shop.askResult(x.q, { quiet: true, max: 1 })) n[x.q] = (n[x.q] || 0) + 1; }); return Object.keys(n).map(function (q) { return { q: q, n: n[q] }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 30);
   }
   function bot() {

@@ -395,7 +395,7 @@ window.Shop = (function () {
   }
 
   // ข้อความในหลังบ้าน กล่องแชทฝั่งลูกค้าอยู่ใน chatbox.js
-  function bubbles(m) { return m.map(function (x) { return '<li class="' + (x.w === 's' ? 'us' : 'me') + '">' + (x.img ? '<img src="' + esc(x.img) + '" alt="รูปที่ส่ง">' : '') + (x.t ? '<p>' + esc(x.t).replace(/\n/g, '<br>') + '</p>' : '') + '<small>' + (x.w === 's' ? 'ร้าน · ' : '') + U.dateTime(x.at) + '</small></li>'; }).join(''); }
+  function bubbles(m) { return m.map(function (x) { return '<li class="' + (x.w === 's' ? 'us' : x.w === 'b' ? 'us bot' : 'me') + '">' + (x.img ? '<img src="' + esc(x.img) + '" alt="รูปที่ส่ง">' : '') + (x.t ? '<p>' + esc(x.t).replace(/\n/g, '<br>') + '</p>' : '') + '<small>' + (x.w === 's' ? 'ร้าน · ' : x.w === 'b' ? 'ระบบ · ' : '') + U.dateTime(x.at) + '</small></li>'; }).join(''); }
 
   // ---------- ถาม-ตอบและติดต่อ ----------
   function help() {

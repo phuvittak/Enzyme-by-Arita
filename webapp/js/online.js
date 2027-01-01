@@ -70,7 +70,7 @@ window.Net = (function () {
   }
 
   // ---------- บันทึกสิ่งที่ร้านแก้ ----------
-  var queue = [], busy = false, timer = 0, fails = 0, files = {}, version = 0, poll = 0, all = false, token = '', out = false;
+  var queue = [], busy = false, timer = 0, fails = 0, files = {}, version = 0, poll = 0, pollLine = 0, all = false, token = '', out = false;
   function send(fn, args) { queue.push({ fn: fn, args: S.copy(args) }); if (out) return again(); clearTimeout(timer); timer = setTimeout(flush, 350); }
   function pending() { return queue.length > 0 || busy; }
   function note(html, ms) { U.toast(html, ms); }
@@ -92,7 +92,26 @@ window.Net = (function () {
   function newest(a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; }
   function adopt(r) {
     Object.assign(files, r.orders); var list = []; Object.keys(files).forEach(function (f) { list = list.concat(files[f]); });
-    shop = r.shop || shop; talks = r.chat || talks; people = r.members || people; ledger = r.book || ledger; me = r.me || me; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: talks, members: people, book: ledger }));
+    shop = r.shop || shop; talks = r.chat || talks; if (r.lines !== undefined) lines = r.lines; people = r.members || people; ledger = r.book || ledger; me = r.me || me; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: mixed(), members: people, book: ledger }));
+  }
+  // แชท LINE: ถามเลขเวอร์ชันแยกจากข้อมูลร้าน (CDN ตอบแทน) เปิดกล่องข้อความอยู่ถามทุก 7 วินาที หน้าอื่นทุก 21 วินาที null = ยังไม่ได้เชื่อม LINE
+  var lines = null, lineV = 0, turn = 0;
+  function mixed() { return talks.concat(lines || []).sort(newest); }
+  function lineOn() { return !!lines; }
+  function lineStart() { lines = lines || []; }
+  function line(op, b) {
+    return admin(Object.assign({ op: 'line' + op }, b)).then(function (r) { var k = r.gone || (r.t && r.t.k); if (k) { lines = (lines || []).filter(function (t) { return t.k !== k; }).concat(r.t || []); S.set('chat', S.chats().filter(function (t) { return t.k !== k; }).concat(r.t || []).sort(newest)); } return r; });
+  }
+  function lookLine() {
+    if (!lines || !S.inside() || document.hidden || out || !can('chat')) return; var here = location.hash === '#admin-chat'; if (!here && turn++ % 3) return;
+    tick('?line=1').then(function (v) {
+      if (v === lineV) return; return admin({ op: 'lines' }).then(function (r) {
+        lineV = v; if (!r.lines) return; var told = waiting(), was = JSON.stringify(lines); lines = r.lines; if (JSON.stringify(lines) === was) return;
+        S.set('chat', S.chats().filter(function (t) { return t.src !== 'line'; }).concat(lines).sort(newest));
+        if (waiting() > told) { bell(); note(icon('chat') + '<span>มีข้อความใหม่จากลูกค้าใน LINE</span>', 9000); }
+        if (location.hash === '#admin-chat') { window.dispatchEvent(new CustomEvent('talk')); window.App.brandChanged(); } else if (typing() || pending()) window.App.brandChanged(); else redraw();
+      });
+    }).catch(function () {});
   }
   var shop = {}, talks = [], people = [], ledger = {}, me = null, noted = false;
   function load() {
@@ -114,9 +133,9 @@ window.Net = (function () {
 
   // ---------- คำสั่งซื้อใหม่ขึ้นเอง ----------
   function waiting() { return S.chats().reduce(function (n, t) { return n + (t.wait || 0); }, 0); }
-  function tick() { return fetch('api/tick', { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (j) { return j.v; }); }
+  function tick(q) { return fetch('api/tick' + (q || ''), { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (j) { return j.v; }); }
   function watch() {
-    clearInterval(poll); poll = setInterval(look, 20000);
+    clearInterval(poll); poll = setInterval(look, 20000); clearInterval(pollLine); pollLine = setInterval(lookLine, 7000);
   }
   function look() {
     if (!S.inside() || document.hidden || pending() || out) return;
@@ -132,7 +151,7 @@ window.Net = (function () {
       });
     }).catch(function (e) { if (e.status === 401) { out = true; again(); } });
   }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) look(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { look(); turn = 0; lookLine(); } });
   function bell() {
     try {
       var A = new (window.AudioContext || window.webkitAudioContext)();
@@ -193,5 +212,5 @@ window.Net = (function () {
       } });
   }
 
-  return { slip: slip, latest: latest, can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { line: line, lineOn: lineOn, lineStart: lineStart, slip: slip, latest: latest, can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

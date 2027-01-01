@@ -277,10 +277,12 @@ window.Store = (function () {
   function setAskDone(all) { return set('askDone', all); }
 
   // ---------- ข้อความจากลูกค้าในเว็บ (เว็บจริงเท่านั้น เก็บบนเซิร์ฟเวอร์ ดู api/chat.js) ----------
-  // แต่ละบทสนทนา { k กุญแจ, name, phone, at, wait จำนวนข้อความที่ร้านยังไม่ได้ตอบ, m: [{ w: 'c' ลูกค้า | 's' ร้าน, t, at }] }
+  // แต่ละบทสนทนา { k กุญแจ, name, phone, at, wait จำนวนข้อความที่ร้านยังไม่ได้ตอบ, done ปิดแล้ว, m: [{ w: 'c' ลูกค้า | 's' ร้าน, t, at }] }
+  // แชท LINE อยู่ในรายการเดียวกัน มี src: 'line', hold แอดมินคุยเอง และ w: 'b' ระบบตอบ (server/line-desk.js)
   function chats() { return get('chat', []); }
   function talk(k, f) { var l = copy(chats()), t = l.find(function (x) { return x.k === k; }); if (t) { f(t); set('chat', l.filter(function (x) { return !x.gone; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; })); } }
-  function chatReply(k, text, at) { talk(k, function (t) { t.m.push({ w: 's', t: text, at: at }); t.at = at; t.wait = 0; }); }
+  function chatReply(k, text, at) { talk(k, function (t) { t.m.push({ w: 's', t: text, at: at }); t.at = at; t.wait = 0; delete t.done; }); }
+  function chatClose(k) { talk(k, function (t) { t.wait = 0; t.done = true; }); }
   function chatRemove(k) { talk(k, function (t) { t.gone = true; }); }
 
   // ---------- สมาชิก (หลังบ้านของเว็บจริง) ----------
@@ -343,7 +345,7 @@ window.Store = (function () {
     ROUND: ROUND, book: book, uid: uid, roundCost: roundCost, saveRound: owner('saveRound', saveRound), removeRound: owner('removeRound', function (id) { unrow('rounds', id); }), saveEntry: owner('saveEntry', saveEntry), removeEntry: owner('removeEntry', function (id) { unrow('ledger', id); }), saveSource: owner('saveSource', saveSource), removeSource: owner('removeSource', function (id) { unrow('sources', id); }),
     replies: replies, saveReplies: owner('saveReplies', saveReplies),
     members: members, memberPass: owner('memberPass', memberPass), memberRemove: owner('memberRemove', memberRemove),
-    chats: chats, chatReply: owner('chatReply', chatReply), chatRemove: owner('chatRemove', chatRemove),
+    chats: chats, chatReply: owner('chatReply', chatReply), chatRemove: owner('chatRemove', chatRemove), chatClose: owner('chatClose', chatClose),
     enter: enter, inside: inside, clearCart: function () { writeCart([]); }, republish: republish, published: published, quote: quote, makeOrder: makeOrder, patchOrder: patchOrder, moveStock: moveStock, bought: bought, keepBought: keepBought, dropBought: dropBought, seen: seen,
     keepNew: owner('keepNew', keepNew), clearAsked: owner('clearAsked', clearAsked), setAskDone: owner('setAskDone', setAskDone),
     get: get, set: set, drop: drop, copy: copy, isPersistent: function () { return persistent; }, carry: function () { return copy(mem); }, adopt: function (m) { if (m.dataVersion !== window.DATA_VERSION) drop('dataVersion'); Object.keys(m).forEach(function (k) { set(k, m[k]); }); migrate(); },

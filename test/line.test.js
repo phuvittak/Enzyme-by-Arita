@@ -10,7 +10,7 @@ import sharp from 'sharp';
 const dir = mkdtempSync(join(tmpdir(), 'line-')), token = randomBytes(24).toString('base64url'), PASS = randomBytes(9).toString('hex');
 process.env.SHOP_DB = dir; process.env.SHOP_SETUP = join(dir, 'setup.json');
 writeFileSync(process.env.SHOP_SETUP, JSON.stringify({ hash: createHash('sha256').update(token).digest('hex'), until: '2099-01-01' }));
-const api = Object.fromEntries(await Promise.all(['order', 'track', 'admin', 'line', 'slip'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
+const api = Object.fromEntries(await Promise.all(['order', 'track', 'admin', 'line', 'slip', 'chat', 'tick'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
 const db = await import('../server/db.js'), T = await import('../server/thai.js');
 
 const ID = '2001234567', SECRET = randomBytes(16).toString('hex'), sent = [], calls = [], pushed = [], dead = new Set();
@@ -155,6 +155,11 @@ test('กล่องข้อความ: เห็นแชท LINE แอด
   await hook([event({ type: 'message', message: { type: 'audio', id: '9' } }, D)]); assert.match((await chat()).m.at(-1).t, /ข้อความเสียง/);
   assert.equal((await admin('lineSay', { k: 'x', text: 'x', id: key() })).status, 400); await admin('lineRemove', { k: t.k }); assert.ok(!(await chat())); assert.equal((await admin('lineTake', { k: t.k })).error, 'gone');
   const was = jar; jar = ''; assert.equal((await admin('lines')).status, 401); assert.equal((await admin('lineSay', { k: t.k, text: 'x', id: key() })).status, 401); jar = was;
+});
+test('แชทเว็บปิดได้ ลูกค้าทักใหม่เปิดเอง เลขเวอร์ชันของ LINE แยกจากของร้าน', async () => {
+  const say = (t) => api.chat.fetch(new Request('http://shop.test/api/chat', { method: 'POST', headers: { host: 'shop.test', origin: 'http://shop.test', 'content-type': 'application/json' }, body: JSON.stringify({ op: 'say', key: 'k'.repeat(24), text: t }) })), web = async () => (await admin('load')).chat[0];
+  await say('สวัสดี'); await act(['chatClose', 'k'.repeat(24)]); assert.deepEqual([(await web()).wait, (await web()).done], [0, true]); await say('ขอถามอีกข้อ'); assert.deepEqual([(await web()).wait, (await web()).done], [1, undefined]);
+  for (const [u, tag] of [['/api/tick', 'tick'], ['/api/tick?line=1', 'line']]) assert.equal((await api.tick.fetch(new Request('http://shop.test' + u))).headers.get('vercel-cache-tag'), tag);
 });
 test('บัญชีที่เชื่อมไว้ก่อน ได้เมนูใหม่เองครั้งเดียว', async () => {
   const n = menus; await type('เมนู'); assert.equal(menus, n); const { keepBox } = await import('../server/line-api.js'); await db.update('line', ({ look, ...b }) => { keepBox(b); return b; });

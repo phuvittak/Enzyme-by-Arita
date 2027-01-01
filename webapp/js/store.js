@@ -88,8 +88,9 @@ window.Store = (function () {
   function edited(id) { return !!get('products', {})[id]; }
   function priced(p) { return p.variants.filter(function (v) { return v.price != null; }); }
   function minPrice(p) { var a = priced(p).map(function (v) { return v.price; }); return a.length ? Math.min.apply(null, a) : null; }
-  // สต็อก: เว้นว่าง = ยังไม่นับ ขายได้ตามปกติ
-  function stockOf(v) { return v.stock === '' || v.stock == null ? Infinity : Math.max(0, +v.stock); }
+  // สต็อก: ปิดไว้ (stock ใน data/brand.js) เพราะร้านสั่งของจากต้นทางตามที่ลูกค้าสั่ง จำนวนที่เคยใส่ไว้ยังเก็บอยู่แต่ไม่มีผล
+  // เมื่อเปิด: เว้นว่าง = ยังไม่นับ ขายได้ตามปกติ
+  function stockOf(v) { return !brand().stock || v.stock === '' || v.stock == null ? Infinity : Math.max(0, +v.stock); }
   function canBuy(p, v) { return !!v && v.price != null && stockOf(v) > 0; }
 
   // ---------- เปลี่ยนตารางราคาทั้งชุด ----------

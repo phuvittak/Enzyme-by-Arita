@@ -53,9 +53,11 @@ test('สั่งซื้อ: เข้าหลังบ้าน ต้น�
   await act(['updateOrder', f.id, { status: 'shipped', track: 'TH1' }]); assert.equal((await call('track', { list: [{ id: f.id, phone: '0800000001' }] })).orders[0].track, 'TH1');
 });
 test('แก้สินค้าแล้วลูกค้าเห็น ไม่มีต้นทุนหรือจำนวนสต็อกในไฟล์ที่เปิดดูได้', async () => {
-  const p = S.product('neo-sci'), vars = JSON.parse(JSON.stringify(p.variants)); vars[0].price = 777; vars[0].stock = 3;
+  const p = S.product('neo-sci'), vars = JSON.parse(JSON.stringify(p.variants)); vars[0].price = 777; vars[0].stock = 0;
+  await act(['saveProduct', 'neo-sci', { variants: vars }]); assert.equal((await pub()).PUBLISHED.products['neo-sci'].variants[0].stock, undefined, 'ปิดการนับสต็อกแล้ว จำนวนเก่าต้องไม่ทำให้ขึ้นว่าหมด');
+  await act(['saveBrand', { stock: true }]); vars[0].stock = 3;
   await act(['saveProduct', 'neo-sci', { variants: vars }], ['saveBrand', { name: 'ร้านทดสอบ' }]);
-  const x = await pub(); assert.equal(x.PUBLISHED.products['neo-sci'].variants[0].price, 777); assert.equal(x.PUBLISHED.brand.name, 'ร้านทดสอบ'); assert.ok(!/cost|"stock"|askDone|auth|secret/.test(x.text)); assert.equal(x.ONLINE.down, undefined);
+  const x = await pub(); assert.equal(x.PUBLISHED.products['neo-sci'].variants[0].price, 777); assert.equal(x.PUBLISHED.brand.name, 'ร้านทดสอบ'); assert.ok(!/cost|"stock":[1-9]|askDone|auth|secret/.test(x.text)); assert.equal(x.ONLINE.down, undefined);
 });
 test('ของชิ้นสุดท้าย: สั่งพร้อมกันห้าคน ได้เท่าที่มี ยกเลิกแล้วคืนสต็อก', async () => {
   const mk = () => form({ items: [{ pid: 'neo-sci', vid: '1', qty: 1 }], total: 777 + 50 }), fs = [1, 2, 3, 4, 5].map(mk), rs = await Promise.all(fs.map((f) => call('order', f, { who: false })));

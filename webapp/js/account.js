@@ -131,7 +131,7 @@ window.Account = (function () {
       }
       root.querySelector('#po-q').addEventListener('input', function (e) { q = e.target.value; draw(); });
       root.addEventListener('click', function (e) { var b = e.target.closest('[data-tab], [data-again]'); if (!b) return; if (b.dataset.tab) { tab = b.dataset.tab; draw(); } else again(b.dataset.again); });
-      draw(); if (Net.on) Net.follow(S.bought().filter(function (o) { return !o.byHand && !/^(done|cancel)$/.test(o.status); }), window.App.refresh);
+      draw(); if (Net.on) Net.follow(root, S.bought, window.App.refresh);
       M.orders(window.App.refresh);
     });
   }

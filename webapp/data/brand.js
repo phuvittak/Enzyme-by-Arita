@@ -12,8 +12,8 @@ window.BRAND = {
   google: '',                        // Client ID จาก Google Cloud ใส่แล้วปุ่มเข้าสู่ระบบด้วย Google จะขึ้นเอง (ไม่ใช่ความลับ)
   facebook: '', tiktok: '', email: '', address: '', hours: '',
 
-  // ค่าส่ง: flat = คิดอัตราเดียวต่อคำสั่งซื้อ เท่ากันทุกจังหวัดทุกอำเภอ, tell = ร้านแจ้งทีหลัง
-  shipping: { mode: 'flat', fee: 50, freeOver: 0, byProvince: {} },
+  // ค่าส่ง: flat = คิดอัตราเดียวต่อคำสั่งซื้อ, tell = ร้านแจ้งทีหลัง
+  shipping: { mode: 'flat', fee: 50, freeOver: 0, byProvince: {}, note: '' },
   pickup: { on: false, place: '' },
 
   // วิธีชำระเงิน: ถ้ายังไม่เปิดสักอย่าง ลูกค้าจะเห็น "ร้านจะแจ้งเลขบัญชี"

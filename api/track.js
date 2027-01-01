@@ -10,5 +10,8 @@ export default post(async (b, req) => {
   limit('track ' + ipOf(req), 20, 10); limit('track', 300, 60);
   const files = [...new Set(ask.map((x) => fileOf(x.id)))].slice(0, 3), docs = await Promise.all(files.map(read));
   const all = docs.flatMap((d) => (d ? d.list : []));
-  return json({ orders: ask.map((x) => all.find((o) => o.id === x.id && o.customer.phone.replace(/\D/g, '') === x.phone)).filter(Boolean).map(forCustomer) });
+  const hit = (x) => all.find((o) => o.id === x.id && o.customer.phone.replace(/\D/g, '') === x.phone);
+  // ใบที่ร้านลบไปแล้ว: นับเฉพาะเมื่ออ่านแฟ้มเดือนนั้นได้จริง
+  const gone = ask.filter((x) => docs[files.indexOf(fileOf(x.id))] && !hit(x)).map((x) => x.id);
+  return json({ orders: ask.map(hit).filter(Boolean).map(forCustomer), gone });
 });

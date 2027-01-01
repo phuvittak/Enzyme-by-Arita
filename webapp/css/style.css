@@ -361,4 +361,11 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
 .payp .amt { font: 600 34px/1.3 var(--head); margin-top: 6px; } .pay2 { margin-top: 18px; align-items: start; } .pay2 h2 { font-size: 21px; } .pay2 .qr + .bk { margin-top: 18px; } .bk .no { font: 600 26px/1.4 var(--head); letter-spacing: .04em; } .bk .btn { margin-top: 12px; } .pay2 .box { margin: 0; }
 .slipb .up { position: relative; cursor: pointer; } .slipb .up:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; } .slipb .err:empty { display: none; }
 .mlx h3 { font-size: 19px; margin-bottom: 6px; } .mlx form { display: grid; gap: 12px; border-top: 1px solid var(--rule); padding-top: 16px; } .mlx form .err:empty { display: none; }
-@media (max-width: 720px) { body:has(.payp) .cb:not(.open) .cb-f { display: none; } }
+/* โทรศัพท์: หน้าที่ต้องกรอกข้อมูล ปุ่มลอยต้องไม่บังช่อง (ยังขึ้นเมื่อร้านตอบแชทมา) */
+.tkc { display: none; margin-top: 20px; }
+@media (max-width: 720px) { body:has(.payp, .tkf, #co, .sgc) .cb:not(.open) :is(.cb-f:not(.dot), .ln-f) { display: none; } .tkc { display: flex; } }
+/* หัวเว็บบนโทรศัพท์อยู่บรรทัดเดียว */
+@media (max-width: 720px) { .top .logo span, .mb .sign span { white-space: nowrap; } }
+@media (min-width: 401px) and (max-width: 480px) { .mb .sign { flex-direction: column; gap: 0; padding: 0 4px; font-size: 13px; line-height: 1.3; } .top .tools { gap: 2px; } }
+@media (max-width: 350px) { .top .logo span { white-space: normal; } }
+@media (max-width: 400px) { .top .logo { font-size: 18px; gap: 8px; } .top .tools { gap: 2px; } }

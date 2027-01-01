@@ -212,6 +212,7 @@ window.Store = (function () {
     var l = copy(get('bought', [])), i = l.findIndex(function (x) { return x.id === o.id; }), ok; if (stay && i > -1) l[i] = o; else l = [o].concat(l.filter(function (x) { return x.id !== o.id; }));
     ok = set('bought', l.slice(0, 60)); window.dispatchEvent(new CustomEvent('orders')); return ok;
   }
+  function dropBought(ids) { set('bought', get('bought', []).filter(function (o) { return ids.indexOf(o.id) < 0; })); window.dispatchEvent(new CustomEvent('orders')); }
   function seen(id) { return ONLINE ? bought().find(function (o) { return o.id === id; }) || null : order(id); }
   // แก้คำสั่งซื้อหนึ่งรายการ คืนทิศที่ต้องปรับสต็อก: 1 คืนของ, -1 ตัดของ, 0 ไม่ต้องปรับ
   function patchOrder(o, patch) {
@@ -336,7 +337,7 @@ window.Store = (function () {
     replies: replies, saveReplies: owner('saveReplies', saveReplies),
     members: members, memberPass: owner('memberPass', memberPass), memberRemove: owner('memberRemove', memberRemove),
     chats: chats, chatReply: owner('chatReply', chatReply), chatRemove: owner('chatRemove', chatRemove),
-    enter: enter, inside: inside, clearCart: function () { writeCart([]); }, republish: republish, published: published, quote: quote, makeOrder: makeOrder, patchOrder: patchOrder, moveStock: moveStock, bought: bought, keepBought: keepBought, seen: seen,
+    enter: enter, inside: inside, clearCart: function () { writeCart([]); }, republish: republish, published: published, quote: quote, makeOrder: makeOrder, patchOrder: patchOrder, moveStock: moveStock, bought: bought, keepBought: keepBought, dropBought: dropBought, seen: seen,
     keepNew: owner('keepNew', keepNew), clearAsked: owner('clearAsked', clearAsked), setAskDone: owner('setAskDone', setAskDone),
     get: get, set: set, drop: drop, copy: copy, isPersistent: function () { return persistent; }, carry: function () { return copy(mem); }, adopt: function (m) { if (m.dataVersion !== window.DATA_VERSION) drop('dataVersion'); Object.keys(m).forEach(function (k) { set(k, m[k]); }); migrate(); },
     brand: brand, saveBrand: owner('saveBrand', saveBrand),

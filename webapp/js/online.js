@@ -33,7 +33,10 @@ window.Net = (function () {
   function track(list) {
     return call('api/track', { list: list }).then(function (r) {
       var fresh = r.orders.filter(function (o) { var was = S.seen(o.id); return !was || JSON.stringify(was) !== JSON.stringify(o); });
-      fresh.slice().reverse().forEach(function (o) { S.keepBought(o, true); }); return { orders: r.orders, changed: fresh.length > 0 };
+      fresh.slice().reverse().forEach(function (o) { S.keepBought(o, true); });
+      // ใบที่ร้านลบแล้ว เอาออกจากเครื่องลูกค้าด้วย
+      var gone = (r.gone || []).filter(function (id) { var o = S.seen(id); return o && !o.byHand; }); if (gone.length) S.dropBought(gone);
+      return { orders: r.orders, changed: fresh.length + gone.length > 0 };
     });
   }
   // ข้อความถึงร้าน: ถามคำตอบใหม่เฉพาะตอนเปิดกล่องข้อความค้างไว้
@@ -49,13 +52,21 @@ window.Net = (function () {
   // ร้านตอบแล้วแต่ลูกค้ายังไม่ได้อ่าน
   function unheard() { var m = S.get('chatLog', []), seen = S.get('chatSeen', ''); return m.filter(function (x) { return x.w === 's' && x.at > seen; }).length; }
 
-  // สถานะล่าสุดของคำสั่งซื้อที่เก็บในเครื่องนี้ ไม่ถามซ้ำภายใน 12 วินาที
-  var asked = {};
-  function follow(list, done) {
-    if (!on || down) return; var now = Date.now();
-    list = list.filter(function (o) { return !(asked[o.id] > now - 12000); }).slice(0, 12); if (!list.length) return;
-    list.forEach(function (o) { asked[o.id] = now; });
-    track(list.map(function (o) { return { id: o.id, phone: o.customer.phone }; })).then(function (r) { if (r.changed) done(); }, function () {});
+  // สถานะคำสั่งซื้อเปลี่ยนเองตลอดที่ลูกค้าเปิดหน้านั้นไว้ ถามเลขเวอร์ชันทุก 15 วินาที (CDN ตอบแทน) และอ่านคำสั่งซื้อจริงเมื่อร้านเปลี่ยนอะไรแล้วเท่านั้น
+  var told = {};
+  function follow(root, pick, done) {
+    if (!on || down) return; var busy = false, t = setInterval(look, 15000); document.addEventListener('visibilitychange', look); look();
+    function look() {
+      if (!root.isConnected) { clearInterval(t); document.removeEventListener('visibilitychange', look); return; }
+      if (document.hidden || busy || typing() || told.wait > Date.now()) return;
+      // ใบที่จบแล้วยังดูต่อ 30 วัน เพราะร้านเปลี่ยนสถานะกลับหรือลบได้
+      var l = pick().filter(function (o) { return o && !o.byHand && (!/^(done|cancel)$/.test(o.status) || Date.now() - new Date(o.at) < 2592e6); }).slice(0, 12); if (!l.length) return;
+      var key = l.map(function (o) { return o.id; }).join(); busy = true;
+      tick().then(function (v) {
+        if (told.key === key && told.v === v && Date.now() - told.at < 6e5) return;
+        return track(l.map(function (o) { return { id: o.id, phone: o.customer.phone }; })).then(function (r) { told = { key: key, v: v, at: Date.now() }; if (r.changed && root.isConnected) done(); });
+      }).catch(function () { told = { wait: Date.now() + 60000 }; }).then(function () { busy = false; });
+    }
   }
 
   // ---------- บันทึกสิ่งที่ร้านแก้ ----------

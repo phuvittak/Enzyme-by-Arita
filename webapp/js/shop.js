@@ -2,6 +2,7 @@
 window.Shop = (function () {
   'use strict';
   var S = window.Store, U = window.UI, Net = window.Net, esc = U.esc, baht = U.baht, icon = U.icon;
+  var A = window.Answers, fill = A.fill, shipWords = A.shipWords, contacts = A.contacts, lineUrl = A.lineUrl, lineFills = A.lineFills, search = A.search; // js/answers.js
   var CAT = {}; window.CATS.forEach(function (c) { CAT[c.id] = c; });
 
   // ---------- ชิ้นส่วนที่ใช้ซ้ำ ----------
@@ -27,31 +28,6 @@ window.Shop = (function () {
   function thumb(p) { return '<div class="th ' + p.cat + '">' + (p.img ? pic(p) : icon('box', 34)) + '</div>'; }
   function byCat(id) { return S.products().filter(function (p) { return p.cat === id; }); }
 
-  // ค่าจัดส่งเป็นข้อความสั้น [หัวข้อ, รายละเอียด] ใช้ในหน้าแรก ตะกร้า และคำตอบ
-  function shipWords() {
-    var s = S.brand().shipping, fee = +s.fee, by = Object.keys(s.byProvince || {}).length, free = +s.freeOver ? 'สั่งซื้อครบ ' + baht(s.freeOver) + ' บาท จัดส่งฟรี' : '', note = String(s.note || '').trim(); // ข้อความเพิ่มเติมที่ร้านเขียนเองในหลังบ้าน
-    if (S.shipFee(0) == null) return ['จัดส่งทั่วประเทศ', ['ร้านแจ้งค่าจัดส่งก่อนชำระเงิน', note].filter(Boolean).join(' ')];
-    if (!fee) return ['จัดส่งฟรี', [by ? 'บางจังหวัดมีค่าจัดส่ง ระบบแสดงเมื่อกรอกที่อยู่' : 'ทุกคำสั่งซื้อ', note].filter(Boolean).join(' ')];
-    return ['ค่าจัดส่ง ' + baht(fee) + ' บาท', [by ? 'บางจังหวัดมีอัตราต่างกัน ระบบแสดงเมื่อกรอกที่อยู่' : 'ต่อคำสั่งซื้อ', note, free].filter(Boolean).join(' ')];
-  }
-  // คำที่เติมค่าจริงของร้านในคำตอบ
-  function fill(text) {
-    var b = S.brand();
-    return text.replace(/\{(\w+)(?::([\w-]+)(?:\/([\w-]+))?)?\}/g, function (all, k, arg, vid) {
-      if (k === 'price') {
-        var p = S.product(arg), v = S.variant(p, vid); if (!p) return '';
-        return (!vid ? U.price(p) : v && v.price != null ? baht(v.price) + ' บาท' : U.ASK).replace(U.ASK, '(สอบถามราคากับร้าน)');
-      }
-      if (k === 'ship') return S.shipFee(0) == null ? 'ร้านจะแจ้งค่าจัดส่งก่อนชำระเงิน โดยคิดตามน้ำหนักและจังหวัดปลายทาง' : shipWords().join(' ');
-      if (k === 'phone') return b.phone ? ' หรือโทร ' + b.phone : '';
-      if (k === 'line') return b.line ? ' LINE' : 'แชท';
-      if (k === 'pay') return 'ขณะนี้รับชำระโดย ' + S.payOptions().map(function (o) { return o.label + ' (' + o.note + ')'; }).join(' และ ');
-      if (k === 'lead') return b.leadTime || 'ร้านจะแจ้งวันจัดส่งเมื่อยืนยันคำสั่งซื้อ และส่งเลขพัสดุให้ทางแชท';
-      if (k === 'returns') return b.returns || 'หากใช้แล้วไม่เป็นไปตามที่แจ้งไว้ สามารถคืนสินค้าได้ โดยสินค้าต้องยังใช้ไม่หมด กรุณาติดต่อร้านก่อนส่งคืนทุกครั้ง';
-      if (k === 'contact') { var c = contacts(b).map(function (x) { return x.name + ' ' + x.text; }); return c.length ? c.join(' · ') : 'ร้านอยู่ระหว่างเตรียมช่องทางติดต่อ'; }
-      return all;
-    });
-  }
   function needs(f) {
     if (!S.brand().draft) return '';
     var b = S.brand(), w = f.wait || (f.id === 'lead' && !b.leadTime ? 'ระยะเวลาจัดส่ง' : f.id === 'returns' && !b.returns ? 'เงื่อนไขการคืนสินค้าฉบับเต็ม' : f.id === 'contact' && !b.line ? 'LINE ของร้าน' : f.id === 'ship' && b.shipping.mode === 'tell' ? 'อัตราค่าจัดส่ง' : '');
@@ -60,82 +36,19 @@ window.Shop = (function () {
   function answer(f) { return U.th(fill(f.a)) + (f.link ? ' <a class="nb" href="' + f.link[0] + '">' + esc(f.link[1]) + '</a>' : '') + needs(f); }
   function qa(f, open) { return '<details class="qa"' + (open ? ' open' : '') + '><summary><span>' + U.th(f.q) + '</span></summary><div>' + answer(f) + '</div></details>'; }
 
-  // ไอดีบัญชีทางการ (ขึ้นต้นด้วย @) เปิดแชทพร้อมข้อความได้ ไอดีส่วนตัวหรือลิงก์เปิดได้แค่แชท ลูกค้าต้องวางข้อความเอง
-  function lineFills(b) { return String(b.line || '').trim()[0] === '@'; }
-  function lineUrl(b, text) {
-    var id = String(b.line || '').trim(); if (!id) return '';
-    if (/^https:\/\//.test(id)) return id;
-    if (id[0] === '@') return text ? 'https://line.me/R/oaMessage/' + encodeURIComponent(id) + '/?' + encodeURIComponent(text) : 'https://line.me/R/ti/p/' + encodeURIComponent(id);
-    return 'https://line.me/ti/p/~' + encodeURIComponent(id);
-  }
-  function contacts(b) {
-    var o = [];
-    if (b.line) o.push({ i: 'chat', name: 'LINE', text: b.line, href: lineUrl(b) });
-    if (b.phone) o.push({ i: 'phone', name: 'โทรศัพท์', text: b.phone, href: 'tel:' + b.phone.replace(/[^\d+]/g, '') });
-    if (b.facebook) o.push({ i: 'store', name: 'Facebook', text: b.facebook.replace(/^https?:\/\/(www\.)?/, ''), href: /^https:\/\//.test(b.facebook) ? b.facebook : 'https://www.facebook.com/' + encodeURIComponent(b.facebook) });
-    if (b.tiktok) o.push({ i: 'store', name: 'TikTok', text: b.tiktok.replace(/^https?:\/\/(www\.)?/, ''), href: /^https:\/\//.test(b.tiktok) ? b.tiktok : 'https://www.tiktok.com/@' + encodeURIComponent(b.tiktok.replace(/^@/, '')) });
-    if (b.email) o.push({ i: 'bill', name: 'อีเมล', text: b.email, href: 'mailto:' + b.email });
-    if (b.address) o.push({ i: 'pin', name: 'ที่อยู่', text: b.address, href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.address) });
-    if (b.hours) o.push({ i: 'clock', name: 'เวลาทำการ', text: b.hours });
-    return o;
-  }
-
-  // ---------- ค้นหา ----------
-  // หน้าเว็บเขียนสุภาพ แต่ลูกค้าพิมพ์ภาษาพูด จึงแปลงคำที่ความหมายเดียวกันให้เป็นคำเดียวก่อนเทียบทุกครั้ง
-  // ลูกหมาก ต้องแปลงก่อน เพราะมีคำว่า หมา ซ่อนอยู่
-  var SAME = [[/ลูกหมาก/g, 'prostate'], [/รับประทาน|ทาน/g, 'กิน'], [/ได้หรือไม่|ได้หรือเปล่า|ได้มั้ย|ได้มั๊ย/g, 'ได้ไหม'], [/หรือไม่|หรือเปล่า|มั้ย|มั๊ย|รึเปล่า/g, 'ไหม'], [/อย่างไร|ยังงัย/g, 'ยังไง'],
-    [/เท่าไหร่|เท่าใด/g, 'เท่าไร'], [/แพทย์/g, 'หมอ'], [/ศีรษะ/g, 'หัว'], [/ชำระเงิน/g, 'จ่ายเงิน'], [/ค่าจัดส่ง/g, 'ค่าส่ง'], [/คำสั่งซื้อ|ออร์เดอร์/g, 'ออเดอร์'], [/ขจัดกลิ่น|กำจัดกลิ่น/g, 'ดับกลิ่น'], [/คลอเรสเตอรอล|คอเลสเตอรัล|คลอเลสเตอรอล|คอเรสเตอรอล/g, 'คอเลสเตอรอล']];
-  function norm(s) { s = String(s).toLowerCase().replace(/[\s.\-–·,/()"'?!]+/g, ''); SAME.forEach(function (x) { s = s.replace(x[0], x[1]); }); return s; }
-  // ค้นหาสินค้าไม่สนตัวใหญ่ตัวเล็ก วรรณยุกต์ การันต์ และการสะกดที่มักพิมพ์ต่างกัน
-  var SPELL = [[/เคไฟว?|เค5/g, 'k5'], [/เอ[นม]ไซ[มน]/g, 'เอนไซม'], [/ภ?พ?ั[สชทด]ร?นลิน/g, 'patnalin'], [/[ซเ]+[ซี]*ซาเ?ดี?/g, 'zezade'], [/เอสพี/g, 'sp'], [/แอนด|and|&/g, ''], [/แวก[ซส]|แว[กค]ซ?/g, 'แวก'], [/soap/g, 'สบู']];
-  function easy(s) { s = norm(s).replace(/[็-๎]/g, ''); SPELL.forEach(function (x) { s = s.replace(x[0], x[1]); }); return s; }
-  function hay(p) { return easy([p.name, p.type, p.kw, p.variants.map(function (v) { return v.label; }).join(' ')].join(' ')); }
-  function search(q) { if (/arita|อ[าะ]?ริตา/i.test(q)) q = q.replace(/enzyme|เอ็?นไซ(ม์|น์)/gi, ''); var t = q.trim().replace(/(เค|k)\s+(?=\d)/gi, 'k').split(/\s+/).map(easy).filter(Boolean), rest = t.filter(function (x) { return !(x.length > 3 && /arita|อ[าะ]?ริตา/.test(x)) && !/^(by|บาย)$/.test(x); }); if (!rest.length) return S.products(); t = rest; return S.products().filter(function (p) { var h = hay(p); return t.every(function (x) { return h.indexOf(x) > -1; }); }); }
-  function grams(s) { var o = {}; for (var i = 0; i < s.length - 1; i++) o[s.slice(i, i + 2)] = 1; return o; }
-  // หาคำตอบจากคำที่พิมพ์: คำสำคัญที่ตรงได้คะแนนตามความยาว บวกความคล้ายกับตัวคำถาม
-  // ตัดคำถามลอย ๆ เช่น ได้ไหม ยังไง ออกก่อน ไม่อย่างนั้นทุกข้อจะดูคล้ายกันหมด
-  var LOOSE = /(ได้ไหม|ยังไง|ไหม|เท่าไร|อะไรบ้าง|อะไร|บ้าง|ครับ|คับ|ค่ะ|คะ|หน่อย|ใช้|ต้อง|ควรทำ|ทำ)/g;
-  // คำย่อสองตัวอักษรอย่าง อย ซ่อนอยู่ในคำว่า หน่อย อยาก อยู่ จึงตัดคำพวกนี้ออกก่อนเทียบ
-  var HIDES = /หน่อย|อยาก|อย่าง|อย่า|อยู่|บ่อย|น้อย|อร่อย|ปล่อย|เหนื่อย/g;
-  function core(s) { var n = norm(s), c = n.replace(LOOSE, ''); return c.length > 1 ? c : n; }
-  function ask(q) {
-    var n = norm(q); if (n.length < 2) return [];
-    var g = grams(core(q)), gl = Object.keys(g).length || 1, short = n.replace(HIDES, '|');
-    var scored = window.FAQ.map(function (f) {
-      var s = 0; f.k.split(' ').forEach(function (w) { w = norm(w); if (w.length > 1 && (w.length > 2 ? n : short).indexOf(w) > -1) s += w.length; });
-      var t = grams(core(f.q)); s += Object.keys(g).filter(function (x) { return t[x]; }).length / gl * 7;
-      (f.p || []).forEach(function (id) { var p = S.product(id); if (p && n.indexOf(norm(p.name)) > -1) s += 5; });
-      return { f: f, s: s + (f.care && s > 5 ? 2 : 0) };
-    }).filter(function (x) { return x.s >= 4; }).sort(function (a, b) { return b.s - a.s; });
-    return scored.filter(function (x) { return x.s >= scored[0].s * .6; }).slice(0, 3).map(function (x) { return x.f; });
-  }
-  // ถามราคาพร้อมชื่อสินค้า ให้ตอบราคาของสินค้านั้นโดยตรง หากเป็นคำกว้างที่ตรงเกิน 3 รายการ ให้หาจากคำถาม-คำตอบแทน
-  function askedPrices(q) {
-    var n = norm(q), best = 0; if (!/ราคา|กี่บาท|ละเท่าไร/.test(n) || /ค่าส่ง|ราคาส่ง|ขายส่ง/.test(n)) return [];
-    var found = S.products().map(function (p) {
-      var len = 0; (p.name + ' ' + (p.kw || '')).split(/\s+/).map(norm).forEach(function (w) { if (w.length > 2 && n.indexOf(w) > -1) len = Math.max(len, w.length); });
-      best = Math.max(best, len); return { p: p, len: len };
-    }).filter(function (x) { return x.len && x.len === best; });
-    return found.length > 3 ? [] : found.map(function (x) { return x.p; });
-  }
   function priceHit(p) {
     var v = S.priced(p);
     return '<div class="hit"><h3>' + U.th(p.name) + ' ราคาเท่าไร</h3><p>' + (v.length ? v.map(function (x) { return esc([x.group, x.label].filter(Boolean).join(' ')) + ' ' + baht(x.price) + ' บาท'; }).join('<br>') : 'ร้านอยู่ระหว่างกำหนดราคา กรุณาสอบถามทางแชท') + '</p><a class="link" href="#p-' + p.id + '">ดูสินค้านี้ ' + icon('next', 18) + '</a></div>';
   }
-  // คำตอบที่ร้านตั้งเองในหลังบ้าน มาก่อนคำตอบที่เตรียมไว้
-  function ownReply(q, rules) {
-    var n = norm(q), hit = (rules || S.replies().rules).find(function (r) { return r.a.trim() && r.k.split(',').some(function (k) { k = norm(k); return k.length > 1 && n.indexOf(k) > -1; }); });
-    return hit ? '<div class="hit"><p>' + esc(hit.a.trim()).replace(/\n/g, '<br>') + '</p></div>' : '';
-  }
   // o.quiet = ระหว่างพิมพ์ในกล่องแชท ไม่พบก็เงียบไว้และไม่จดเป็นคำถามที่ยังไม่มีคำตอบ
   function askResult(q, o) {
-    o = o || {}; var mine = ownReply(q, o.rules); if (mine) return mine; var max = o.max || 3, named = askedPrices(q); if (named.length) return named.slice(0, max).map(priceHit).join('');
-    var hits = ask(q).slice(0, max), prods = search(q).slice(0, 4);
-    if (!hits.length && !prods.length) { if (o.quiet) return ''; S.logAsk(q); }
-    var html = hits.map(function (f) { return '<div class="hit' + (f.care ? ' care' : '') + '"><h3>' + U.th(f.q) + '</h3><p>' + answer(f) + '</p>' + (f.p && f.p.length === 1 ? '<a class="link" href="#p-' + f.p[0] + '">ดูสินค้านี้ ' + icon('next', 18) + '</a>' : '') + '</div>'; }).join('');
-    if (!hits.length && prods.length) html = '<div class="hit"><h3>สินค้าที่เกี่ยวข้อง</h3><p>' + prods.map(function (p) { return '<a href="#p-' + p.id + '">' + esc(p.name) + '</a> ' + esc(U.price(p)); }).join('<br>') + '</p></div>';
-    if (!html) html = '<div class="hit"><h3>ยังไม่มีคำตอบสำหรับคำถามนี้</h3><p>ลองใช้คำที่สั้นลง หรือส่งคำถามนี้ให้ร้านตอบ</p><button type="button" class="link" data-chat="' + esc(q) + '">ส่งคำถามนี้ให้ร้าน ' + icon('next', 18) + '</button></div>';
-    return html;
+    o = o || {}; var r = A.find(q, o), faq = r.faq || [];
+    if (r.own) return '<div class="hit"><p>' + esc(r.own).replace(/\n/g, '<br>') + '</p></div>';
+    if (r.prices) return r.prices.map(priceHit).join('');
+    if (faq.length) return faq.map(function (f) { return '<div class="hit' + (f.care ? ' care' : '') + '"><h3>' + U.th(f.q) + '</h3><p>' + answer(f) + '</p>' + (f.p && f.p.length === 1 ? '<a class="link" href="#p-' + f.p[0] + '">ดูสินค้านี้ ' + icon('next', 18) + '</a>' : '') + '</div>'; }).join('');
+    if (r.products) return '<div class="hit"><h3>สินค้าที่เกี่ยวข้อง</h3><p>' + r.products.map(function (p) { return '<a href="#p-' + p.id + '">' + esc(p.name) + '</a> ' + esc(U.price(p)); }).join('<br>') + '</p></div>';
+    if (o.quiet) return ''; S.logAsk(q);
+    return '<div class="hit"><h3>ยังไม่มีคำตอบสำหรับคำถามนี้</h3><p>ลองใช้คำที่สั้นลง หรือส่งคำถามนี้ให้ร้านตอบ</p><button type="button" class="link" data-chat="' + esc(q) + '">ส่งคำถามนี้ให้ร้าน ' + icon('next', 18) + '</button></div>';
   }
   function askForm(id, val) { return '<form class="askform" data-ask><label class="vh" for="' + id + '">พิมพ์คำถาม</label><input type="search" id="' + id + '" name="q" placeholder="เช่น ค่าจัดส่งเท่าไร" autocomplete="off" value="' + esc(val || '') + '"><button class="btn">ค้นหาคำตอบ</button></form>'; }
 

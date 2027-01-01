@@ -37,7 +37,7 @@ export const forget = (key) => seen.delete(key);
 // คำตอบที่ CDN จำไว้ให้ จนกว่าจะสั่งล้างด้วยชื่อ tag เดียวกัน
 export const cached = (tag, seconds) => ({ 'Cache-Control': 'public, max-age=0, must-revalidate', 'Vercel-CDN-Cache-Control': `public, max-age=${seconds}`, 'Vercel-Cache-Tag': tag });
 // ข้อมูลร้านที่แชท LINE จำไว้ใน Runtime Cache ล้างพร้อมหน้าร้าน
-export const SHOP_COPY = 'eba-line-shop-1';
+export const SHOP_COPY = 'eba-line-shop-2';
 export async function purge(...tags) { if (tags.includes('shop')) await getCache().delete(SHOP_COPY).catch((e) => console.error('purge', e.message)); try { await dangerouslyDeleteByTag(tags, { revalidationDeadlineSeconds: 0 }); } catch (e) { console.error('purge', e.message); } }
 
 export const text = (x, max) => (typeof x === 'string' ? x.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '');

@@ -6,10 +6,10 @@ import { open } from './logic.js';
 import { purge, Stop, text } from './web.js';
 
 const MENU_W = 2500, MENU_H = 843, Q = MENU_W / 4;
-function menuOf(base) {
+function menuOf() {
   const tap = (label, data, more) => ({ type: 'postback', label, data, displayText: label, ...more });
   return { size: { width: MENU_W, height: MENU_H }, selected: true, name: 'enzyme-by-arita', chatBarText: 'เลือกสินค้า',
-    areas: [tap('เลือกสินค้า', 'home'), tap('ดูตะกร้า', 'cart'), { type: 'uri', label: 'ติดตามคำสั่งซื้อ', uri: base + '/#track' }, tap('คุยกับแอดมิน', 'talk', { inputOption: 'openKeyboard' })].map((action, i) => ({ bounds: { x: i * Q, y: 0, width: Q, height: MENU_H }, action })) };
+    areas: [tap('เลือกสินค้า', 'home'), tap('ดูตะกร้า', 'cart'), tap('ติดตามคำสั่งซื้อ', 'track'), tap('คุยกับแอดมิน', 'talk', { inputOption: 'openKeyboard' })].map((action, i) => ({ bounds: { x: i * Q, y: 0, width: Q, height: MENU_H }, action })) };
 }
 // ส่วนที่หน้าเว็บเห็นได้ ไม่มีรหัส
 async function show(b, check) {
@@ -29,7 +29,7 @@ export async function connect(host, x) {
   await update('line', () => b); keepBox(b);
   try { await setHook(b, b.base + '/api/line'); await testHook(b); } catch (e) { console.error('line hook', e.message); throw new Stop(502, 'line-hook'); }
   if (old && old.menu && old.id === id) await dropMenu(b, old.menu).catch((e) => console.error('line menu', e.message));
-  try { b.menu = await makeMenu(b, menuOf(b.base), await menuImage()); await update('line', () => b); keepBox(b); } catch (e) { console.error('line menu', e.message); }
+  try { b.menu = await makeMenu(b, menuOf(), await menuImage()); await update('line', () => b); keepBox(b); } catch (e) { console.error('line menu', e.message); }
   // ยังไม่ได้ใส่ไอดี LINE ในเว็บ ใส่ให้เลย ปุ่มทัก LINE ทั้งเว็บจะใช้บัญชีเดียวกัน
   if (b.basic && !open(await read('shop')).S.brand().line) { await update('shop', (d) => { const s = open(d); s.S.saveBrand({ line: b.basic }); return s.dump(); }); await purge('shop', 'tick'); }
   return show(b, true);

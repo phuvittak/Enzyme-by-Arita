@@ -71,12 +71,11 @@ test('ลายเซ็นผิดไม่ทำ กลุ่มไม่ต�
 test('ทักครั้งแรกเห็นหมวดก่อน กดหมวดเห็นสินค้า ราคา และจำนวน ต้นทุนไม่หลุด', async () => {
   const hi = await type('สวัสดีครับ'); assert.match(hi[0].text, /ยินดีต้อนรับ/); assert.equal(hi[1].contents.type, 'carousel'); assert.deepEqual([...new Set(datas(hi[1].contents))], ['cat|k5', 'cat|care', 'cat|drink', 'cat|home']);
   const k5 = (await tap('cat|k5'))[0]; assert.equal(k5.contents.contents.length, 7); assert.ok(all(k5).includes('1,290 บาท') && datas(k5).includes('add|k5-2|20|3') && all(k5).includes('ไม่มีผลในการป้องกัน หรือรักษาโรค')); assert.ok(!all(k5).includes('641'));
-  assert.equal((await type('ส่งกี่วันคะ')).length, 0, 'คำถามทั่วไปปล่อยให้แอดมินตอบ');
 });
 test('สั่งซื้อครบขั้นตอน: ตะกร้า ชื่อ เบอร์ ที่อยู่ ตรวจ โอน สลิป แล้วรอแอดมิน', async () => {
   let r = await tap('add|k5-2|20|2'); assert.ok(all(r).includes('2,580 บาท') && all(r).includes('2,630 บาท') && datas(r).includes('go'));
   await tap('ask|neo-sci|1'); r = await type('๔ หลอด'); assert.ok(all(r).includes('3,426 บาท')); await tap('edit|neo-sci|1'); r = await type('0'); assert.ok(!all(r).includes('นีโอชายน์ 80')); 
-  r = await tap('go'); assert.match(r[0].text, /\(1\/6\) ชื่อ/); assert.match((await type('ส่งฟรีไหมคะ'))[0].text, /คุยกับแอดมิน/);
+  r = await tap('go'); assert.match(r[0].text, /\(1\/6\) ชื่อ/); assert.match((await type('ส่งฟรีไหมคะ'))[0].text, /50 บาท[\s\S]*\(1\/6\) ชื่อ/);
   assert.match((await type(ADDR.name))[0].text, /\(2\/6\) เบอร์/); assert.match((await type('12345'))[0].text, /กรุณาพิมพ์เบอร์/); assert.match((await type('+66 81-234-5678'))[0].text, /\(3\/6\) ที่อยู่/);
   r = await type('99/1 หมู่ 5'); assert.match(r.at(-1).text, /\(4\/6\) จังหวัด/); assert.equal(datas(r).filter((d) => d.startsWith('pv|')).length, 77);
   r = await type('นครสวรรณ'); assert.ok(datas(r).includes('pv|นครสวรรค์')); assert.match((await type('ขอนแก่น')).at(-1).text, /\(5\/6\) อำเภอ/); r = await tap('ds|ขอนแก่น|เมืองขอนแก่น'); assert.match(r.at(-1).text, /\(6\/6\) ตำบล/);
@@ -101,6 +100,31 @@ test('ลูกค้าใหม่ส่งชื่อ เบอร์ ที
   const ok = datas(r).find((d) => d.startsWith('ok|')), id = ok.split('|')[1]; await tap(ok, V); assert.ok(!all(await tap(ok, U)).includes(id));
   const { getCache } = await import('@vercel/functions'); await getCache().delete('eba-line-1-' + createHash('sha256').update(V).digest('hex').slice(0, 32));
   assert.match((await photo(V))[0].text, new RegExp(id)); assert.ok((await orders()).some((o) => o.id === id && o.slip));
+});
+const W = 'U' + '7'.repeat(32), text = (r) => r.map((m) => m.text || m.altText).join('\n');
+test('ตอบคำถามทั่วไปด้วยคำตอบชุดเดียวกับเว็บ คำตอบที่ร้านตั้งเองมาก่อน', async () => {
+  let r = await type('ค่าส่งเท่าไหร่คะ', W); assert.match(r[0].text, /ค่าจัดส่ง 50 บาท/);
+  r = await type('k5-2 ราคา', W); assert.ok(r[0].text.includes('1,290 บาท') && datas(r).includes('add|k5-2|20|1'));
+  r = await type('อยากได้ยาสีฟันค่ะ', W); assert.ok(datas(r).includes('add|neo-sci|1|1'));
+  r = await type('มีเก็บปลายทางไหม', W); assert.match(r[0].text, /ยังไม่มีบริการเก็บเงินปลายทาง/); assert.ok(!r[0].text.includes('หน้าถัดไป'));
+  r = await type('เป็นโรคไตกินได้ไหม', W); assert.match(r[0].text, /ไม่ใช่ยา/); assert.ok(!datas(r).some((d) => /^(add|cat|see)/.test(d)), 'เรื่องสุขภาพไม่ชวนซื้อ');
+  r = await type('กินยังไงคะ', W); assert.match(r[0].text, /^K5 แคปซูล รับประทานอย่างไร/);
+  await act(['saveReplies', { rules: [{ k: 'ค่าส่ง, ปิดรอบ', a: 'รอบนี้ปิดวันศุกร์' }] }]); assert.equal((await type('ค่าส่งเท่าไหร่คะ', W))[0].text, 'รอบนี้ปิดวันศุกร์');
+  await act(['saveReplies', { none: 'เดี๋ยวแอดมินมาตอบ', rules: [] }]); assert.equal((await type('ขอบคุณค่ะ', W)).length, 0); assert.equal((await type('โอเคค่ะ', W)).length, 0);
+  await act(['saveProduct', 'wash-wax', { hidden: true }]); assert.match(text(await type('น้ำยาล้างรถมีไหม', W)), /เดี๋ยวแอดมินมาตอบ/);
+});
+test('ไม่มีคำตอบ ส่งต่อแอดมินครั้งเดียวแล้วเงียบ กดเลือกสินค้าแล้วกลับมาตอบ', async () => {
+  const X = 'U' + '8'.repeat(32); let r = await type('ขอใบกำกับภาษีได้ไหมคะ', X); assert.match(text(r), /เดี๋ยวแอดมินมาตอบ[\s\S]*เลือกหมวดสินค้า/);
+  assert.equal((await type('ค่าส่งเท่าไร', X)).length, 0); assert.equal((await type('มีคนอยู่ไหม', X)).length, 0);
+  assert.match((await type('กินแล้วแน่นหน้าอก หายใจไม่ออก', X))[0].text, /1669/, 'อาการฉุกเฉินตอบเสมอ');
+  await tap('home', X); assert.match((await type('ค่าส่งเท่าไร', X))[0].text, /50 บาท/); assert.match((await type('ขอเปลี่ยนที่อยู่จัดส่งค่ะ', X))[0].text, /เดี๋ยวแอดมิน/); assert.equal((await type('ค่าส่งเท่าไร', X)).length, 0);
+});
+test('ถามระหว่างสั่งซื้อ ตอบแล้วถามข้อเดิมต่อ ตอนรอโอนก็ไม่หลุด', async () => {
+  const Y = 'U' + '9'.repeat(32); await tap('add|k5-2|20|1', Y); await tap('go', Y); let r = await type('ค่าส่งเท่าไรคะ', Y); assert.match(r[0].text, /50 บาท[\s\S]*\(1\/6\) ชื่อ/);
+  await type('สมหญิง ใจดี', Y); r = await type('ส่งกี่วันคะ', Y); assert.match(r[0].text, /เลขพัสดุ[\s\S]*\(2\/6\) เบอร์/); await type('0899999999', Y); r = await type('99/1 หมู่ 5 ต.ในเมือง อ.เมือง จ.ขอนแก่น 40000', Y); const ok = datas(r).find((d) => d.startsWith('ok|')); assert.ok(ok);
+  assert.match((await type('มีเก็บปลายทางไหม', Y))[0].text, /พร้อมเพย์/); await tap(ok, Y); r = await type('ค่าส่งเท่าไร', Y); assert.ok(r[0].text.includes('50 บาท') && datas(r).includes('owe'));
+  r = await tap('track', Y); assert.match(r[0].text, /ORD-\S+\nยอดรวม 1,340 บาท\nสถานะ: รอชำระเงิน/); assert.match((await photo(Y))[0].text, /ได้รับสลิปแล้ว/); assert.equal((await type('ส่งกี่วันคะ', Y)).length, 0, 'รอแอดมินตรวจสลิป ไม่ตอบแทรก');
+  assert.match((await type('ของถึงไหนแล้ว', 'U' + 'a'.repeat(32)))[0].altText, /ยังไม่มีคำสั่งซื้อจากแชทนี้/);
 });
 test('คุยกับแอดมินแล้วบอทเงียบ กดเมนูแล้วกลับมา เฉพาะสมาชิกพาไปเว็บ', async () => {
   assert.match((await tap('talk'))[0].text, /แอดมินจะตอบกลับ/); assert.equal((await type('สนใจตัวแทน')).length, 0); assert.equal((await type('เมนู'))[1].type, 'flex');

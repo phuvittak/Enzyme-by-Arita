@@ -48,11 +48,12 @@ function card(x, p, v) {
         : [btn(x, post(v.price == null ? 'สอบถามราคา' : 'สินค้าหมด สอบถามร้าน', 'talk', 'สอบถาม ' + full(p, v)))])], { paddingAll: '16px', paddingTop: '4px', spacing: 'sm' }) };
 }
 // สินค้าหนึ่งแบบต่อหนึ่งการ์ด เกิน 10 แบบแบ่งเป็นหลายชุด
-export function products(x, cat, quickReply) {
-  const all = inCat(x, cat).flatMap((p) => p.variants.map((v) => card(x, p, v))), name = (x.CATS.find((c) => c.id === cat) || {}).name || 'สินค้า', sets = [];
+export function items(x, list, name, quickReply) {
+  const all = list.flatMap((p) => p.variants.map((v) => card(x, p, v))), sets = [];
   for (let i = 0; i < all.length && sets.length < 4; i += 10) sets.push(all.slice(i, i + 10)); // 12 ใบอาจเกิน 50 KB
-  return sets.map((contents, i) => flex(`${name}: ` + inCat(x, cat).map((p) => p.name).join(', '), { type: 'carousel', contents }, i === sets.length - 1 ? quickReply : null));
+  return sets.map((contents, i) => flex(`${name}: ` + list.map((p) => p.name).join(', '), { type: 'carousel', contents }, i === sets.length - 1 ? quickReply : null));
 }
+export const products = (x, cat, quickReply) => items(x, inCat(x, cat), (x.CATS.find((c) => c.id === cat) || {}).name || 'สินค้า', quickReply);
 
 // ---------- ตะกร้าและใบสรุป ----------
 const row = (a, b, o = {}) => box('horizontal', [txt(a, { flex: 5, ...o }), txt(b, { flex: 4, align: 'end', ...o })]);

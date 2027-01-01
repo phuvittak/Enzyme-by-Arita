@@ -6,16 +6,17 @@ import { createContext, Script } from 'node:vm';
 const NS = 'ezshop1.';
 const code = (f) => new Script(readFileSync(new URL('../webapp/' + f, import.meta.url), 'utf8'), { filename: f });
 const files = [code('data/products.js'), code('data/brand.js'), code('js/qr.js'), code('js/store.js')];
+const talk = [code('data/faq.js'), code('js/ui.js'), code('js/answers.js')]; // ใช้เฉพาะตอนตอบคำถามใน LINE
 
 // เปิดร้านจากเอกสาร doc แล้วคืน Store กับ dump() ที่อ่านข้อมูลหลังแก้
-export function open(doc) {
+export function open(doc, answers) {
   const box = new Map(Object.entries(doc || {}).map(([k, v]) => [NS + k, JSON.stringify(v)]));
   const win = {
     localStorage: { getItem: (k) => (box.has(k) ? box.get(k) : null), setItem: (k, v) => box.set(k, String(v)), removeItem: (k) => box.delete(k) },
     addEventListener() {}, dispatchEvent() {}, CustomEvent: class {}, crypto: webcrypto,
   };
-  win.window = win; createContext(win); files.forEach((f) => f.runInContext(win));
-  return { S: win.Store, CATS: win.CATS, THEMES: win.THEMES, QR: win.MEQR, dump: () => Object.fromEntries([...box].map(([k, v]) => [k.slice(NS.length), JSON.parse(v)])) };
+  win.window = win; createContext(win); [...files, ...(answers ? talk : [])].forEach((f) => f.runInContext(win));
+  return { S: win.Store, CATS: win.CATS, THEMES: win.THEMES, QR: win.MEQR, Answers: win.Answers, dump: () => Object.fromEntries([...box].map(([k, v]) => [k.slice(NS.length), JSON.parse(v)])) };
 }
 export const plain = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 

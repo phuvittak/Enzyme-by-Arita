@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { getCache } from '@vercel/functions';
 import { read } from './db.js';
+import { ASKING, hello, look, nod, urgent } from './line-answers.js';
 import * as C from './line-cards.js';
 import { nameOf, photo, reply } from './line-api.js';
 import { qrPic, slipOf } from './line-pics.js';
@@ -12,15 +13,17 @@ import { attachSlip, place, readForm } from './orders.js';
 import { districts, match, provinces, readAddress, readAll, readPhone, subdistricts, zipOf } from './thai.js';
 import { limit, SHOP_COPY, Stop } from './web.js';
 
-const DAY = 864e5, KEEP = 30 * 86400, GREET = 3 * DAY, HUSH = 7 * DAY, LINES = 40;
+const DAY = 864e5, KEEP = 30 * 86400, GREET = 3 * DAY, LINES = 40;
+// ช่วงที่แอดมินคุยเอง ระบบไม่ตอบแทรก: หลังส่งสลิป 7 วัน, หลังขอคุยกับแอดมินหรือถามเรื่องที่ไม่มีคำตอบ 1 วันนับจากข้อความล่าสุดของลูกค้า กดเลือกสินค้าเมื่อไรระบบกลับมาตอบ
+const PAID = 7 * DAY, CHAT = DAY, held = (s) => s.until > Date.now(), hold = (s, span) => { s.until = Math.max(s.until || 0, Date.now() + span); };
 const keyOf = (u) => 'eba-line-1-' + createHash('sha256').update(u).digest('hex').slice(0, 32);
 
 // ---------- ข้อมูลร้าน ----------
 // ใช้สำเนาที่จำไว้ ไม่ต้องอ่านที่เก็บข้อมูลทุกข้อความ ร้านแก้ราคาแล้วสำเนาถูกล้างทันที (purge ใน server/web.js)
 export async function shop(fresh) {
   const c = getCache(); let d = fresh ? null : await c.get(SHOP_COPY).catch(() => null);
-  if (!d) { const { brand, products, dataVersion } = open(await read('shop')).dump(); d = { brand, products, dataVersion }; await c.set(SHOP_COPY, d, { ttl: 3600 }).catch((e) => console.error('line shop', e.message)); }
-  return open(Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)));
+  if (!d) { const { brand, products, replies, dataVersion } = open(await read('shop')).dump(); d = { brand, products, replies, dataVersion }; await c.set(SHOP_COPY, d, { ttl: 3600 }).catch((e) => console.error('line shop', e.message)); }
+  return open(Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)), true);
 }
 
 // ---------- ลำดับคำถาม ตรงกับหน้าสั่งซื้อบนเว็บ ----------
@@ -99,19 +102,38 @@ async function slip(x, s, user, msg) {
   limit('line slip ' + user, 10, 60); limit('line slip', 80, 60);
   let o; try { o = await attachSlip(fileOf(id), (y) => y.id === id && !!y.line && y.line.u === user, await slipOf(await photo(x.box, msg.id))); } catch (e) {
     if (!(e instanceof Stop)) { console.error('line slip', e.message); return [C.say('รับรูปไม่สำเร็จ กรุณาส่งรูปสลิปอีกครั้ง', C.quick({ type: 'cameraRoll', label: 'เลือกรูปสลิป' }, TALK))]; }
-    s.owe = ''; s.step = ''; s.hush = Date.now();
+    s.owe = ''; s.step = ''; hold(s, CHAT);
     return [C.say(e.message === 'slip-closed' ? `ร้านยืนยันคำสั่งซื้อ ${id} แล้ว ไม่ต้องส่งสลิปเพิ่ม` : e.message === 'gone' ? 'ไม่พบคำสั่งซื้อนี้ในระบบ แอดมินจะตรวจรูปนี้ให้ในแชท' : `แอดมินจะตรวจสลิปของคำสั่งซื้อ ${id} จากรูปในแชทนี้ กรุณารอสักครู่`, C.quick(HOME))];
   }
-  s.owe = ''; s.step = ''; s.sent = { id, at: Date.now() }; s.hush = Date.now();
+  s.owe = ''; s.step = ''; s.sent = { id, at: Date.now() }; hold(s, PAID);
   return [C.say(`ได้รับสลิปแล้ว\nคำสั่งซื้อ ${id}\nยอดรวม ${C.baht(o.total)} บาท\n\nกรุณารอแอดมินตรวจยอดและตอบกลับในแชทนี้`, C.quick(o.slipN < 3 ? C.post('ส่งรูปผิด ส่งใหม่', 'again') : null, C.post('เลือกซื้อเพิ่ม', 'home'), TALK))];
 }
 
+// สถานะคำสั่งซื้อที่สั่งในแชทนี้ ไม่ต้องพิมพ์เลขคำสั่งซื้อ
+async function track(x, s, user) {
+  limit('line track ' + user, 10, 60); const list = (await Promise.all(months(2).map(read))).flatMap((d) => (d ? d.list : [])).filter((o) => o.line && o.line.u === user).slice(0, 3);
+  if (!list.length) return [C.visit('ยังไม่มีคำสั่งซื้อจากแชทนี้ ถ้าสั่งทางเว็บ ดูได้ที่หน้าติดตามคำสั่งซื้อ หรือส่งเลขคำสั่งซื้อไว้ในแชท แอดมินจะตรวจให้', 'เปิดหน้าติดตาม', x.base + '/#track')];
+  return [C.say(list.map((o) => [`คำสั่งซื้อ ${o.id}`, `ยอดรวม ${C.baht(o.total)} บาท`, 'สถานะ: ' + x.S.orderLabel(o), o.track && 'เลขพัสดุ: ' + o.track].filter(Boolean).join('\n')).join('\n\n'), C.quick(list.some(waiting) ? C.post('โอนเงินที่ค้างอยู่', 'owe') : null, HOME, TALK))];
+}
+
+// ---------- ตอบคำถามทั่วไป ----------
+// คืน null เมื่อไม่มีคำตอบที่ตรง
+async function ask(x, s, user, t) {
+  const r = look(x, t); if (!r) return null; if (r.track) return track(x, s, user); if (r.hand) hold(s, CHAT);
+  if (r.care) return [C.say(r.text, C.quick(TALK))]; const q = C.quick(s.cart.length ? CART : null, r.quick || HOME, TALK);
+  if (r.list || r.cats) s.hi = Date.now(); return r.list ? [C.say(r.text), ...C.items(x, r.list, 'สินค้า', q)] : r.cats ? [C.say(r.text), C.cats(x, q)] : [C.say(r.text, q)];
+}
+// ไม่มีคำตอบ บอกครั้งเดียวว่าแอดมินจะตอบ แล้วเงียบให้แอดมินคุย
+function pass(x, s, ...buttons) { if (held(s)) return hold(s, CHAT), []; hold(s, CHAT); return [C.say(x.S.replies().none.trim() || 'ขอบคุณสำหรับข้อความ แอดมินจะตอบกลับในแชทนี้', C.quick(...buttons, HOME))]; }
+// ถามระหว่างกรอกข้อมูล ตอบสั้น ๆ แล้วถามข้อเดิมต่อ การสั่งซื้อไม่หลุด
+function aside(x, t) { const r = ASKING.test(t) && look(x, t); return r && !r.track && (!r.list || r.price) ? r.text : ''; }
+
 // ---------- หน้าแรก แอดมิน สมาชิก ----------
 function home(x, s, hi) {
-  s.step = ''; s.hush = 0; s.hi = Date.now(); const n = s.cart.reduce((a, l) => a + l.qty, 0);
-  return [C.say(hi ? `ยินดีต้อนรับสู่${/^ร้าน/.test(x.S.brand().name) ? '' : 'ร้าน '}${x.S.brand().name}\nเลือกหมวดสินค้าได้เลย เลื่อนซ้ายหรือขวาเพื่อดูหมวดอื่น` : 'เลือกหมวดสินค้า เลื่อนซ้ายหรือขวาได้'), C.cats(x, C.quick(n ? C.post(`ตะกร้า ${n} ชิ้น`, 'cart', 'ดูตะกร้า') : null, owes(s), TALK))];
+  s.step = ''; s.until = 0; s.hi = Date.now(); const own = x.S.replies().hi.trim(), n = s.cart.reduce((a, l) => a + l.qty, 0);
+  return [C.say(hi ? own || `ยินดีต้อนรับสู่${/^ร้าน/.test(x.S.brand().name) ? '' : 'ร้าน '}${x.S.brand().name}\nเลือกหมวดสินค้าได้เลย เลื่อนซ้ายหรือขวาเพื่อดูหมวดอื่น หรือพิมพ์คำถามในแชทนี้` : 'เลือกหมวดสินค้า เลื่อนซ้ายหรือขวาได้'), C.cats(x, C.quick(n ? C.post(`ตะกร้า ${n} ชิ้น`, 'cart', 'ดูตะกร้า') : null, owes(s), TALK))];
 }
-function talk(x, s, text) { s.step = s.owe ? 'slip' : ''; s.hush = Date.now(); const tel = x.S.brand().phone; return [C.say(text || `พิมพ์ข้อความไว้ในแชทนี้ได้เลย แอดมินจะตอบกลับที่นี่${tel ? `\nหรือโทร ${tel}` : ''}`, C.quick(HOME, s.cart.length ? CART : null, owes(s)))]; }
+function talk(x, s, text) { s.step = s.owe ? 'slip' : ''; hold(s, CHAT); const tel = x.S.brand().phone; return [C.say(text || `พิมพ์ข้อความไว้ในแชทนี้ได้เลย แอดมินจะตอบกลับที่นี่${tel ? `\nหรือโทร ${tel}` : ''}`, C.quick(HOME, s.cart.length ? CART : null, owes(s)))]; }
 const members = (x) => [C.visit('ร้านเปิดให้สั่งซื้อเฉพาะสมาชิก กรุณาสมัครและสั่งซื้อที่เว็บไซต์ของร้าน', 'เปิดเว็บไซต์', x.base + '/#shop')];
 
 const good = (x, pid, vid) => { const p = x.S.product(pid), v = x.S.variant(p, vid); return p && !p.hidden && x.S.canBuy(p, v) ? { p, v } : null; };
@@ -144,7 +166,9 @@ async function press(x, s, user, data) {
   const [act, a, b, c] = data.split('|'), n = Math.floor(+c);
   switch (act) {
     case 'home': return home(x, s);
-    case 'cat': s.step = ''; s.hush = 0; s.hi = Date.now(); return C.shownCats(x).some((k) => k.id === a) ? C.products(x, a, C.quick(MORE, s.cart.length ? CART : null, TALK)) : home(x, s);
+    case 'cat': s.step = ''; s.until = 0; s.hi = Date.now(); return C.shownCats(x).some((k) => k.id === a) ? C.products(x, a, C.quick(MORE, s.cart.length ? CART : null, TALK)) : home(x, s);
+    case 'see': { const p = x.S.product(a); s.step = ''; s.until = 0; s.hi = Date.now(); return p && !p.hidden ? C.items(x, [p], 'สินค้า', C.quick(MORE, s.cart.length ? CART : null, TALK)) : home(x, s); }
+    case 'track': return track(x, s, user);
     case 'add': case 'set': return n >= (act === 'add' ? 1 : 0) && n <= 999 ? put(x, s, a, b, n, act === 'add') : cart(x, s);
     case 'ask': case 'edit': return askQty(x, s, a, b, act === 'ask');
     case 'cart': return cart(x, s);
@@ -164,31 +188,34 @@ async function press(x, s, user, data) {
   return [];
 }
 
+// ตรวจใบสรุปหรือรอโอนอยู่: ตอบเฉพาะที่ถามชัดเจน นอกนั้นส่งต่อแอดมินครั้งเดียว
+function extra(x, s, t, back) { if (held(s) || nod(t)) return held(s) ? pass(x, s) : []; const tell = aside(x, t); return tell ? [C.say(tell, C.quick(back, TALK))] : pass(x, s, back); }
+
 // ---------- ข้อความที่พิมพ์ ----------
-const WORD = [[/^(เมนู|หน้าแรก|เริ่ม|สินค้า|ดูสินค้า|เลือกสินค้า|สินค้าทั้งหมด|หมวด|หมวดหมู่|สั่ง|สั่งซื้อ|สั่งซื้อสินค้า|สั่งของ|ซื้อของ|menu|shop|start)$/i, 'home'], [/^(ตะกร้า|ดูตะกร้า|ตะกร้าสินค้า|cart)$/i, 'cart'], [/^(ยกเลิก|ยกเลิกการสั่งซื้อ|หยุด|cancel)$/i, 'stop'], [/^(แอดมิน|คุยกับแอดมิน|ติดต่อแอดมิน|เจ้าหน้าที่|admin)$/i, 'talk']];
-const ASKING = /[?？]|ไหม|มั้ย|มั๊ย|เท่าไ|กี่|ยังไง|อย่างไร/;
+const WORD = [[/^(เมนู|หน้าแรก|เริ่ม|สินค้า|ดูสินค้า|เลือกสินค้า|สินค้าทั้งหมด|หมวด|หมวดหมู่|สั่ง|สั่งซื้อ|สั่งซื้อสินค้า|สั่งของ|ซื้อของ|menu|shop|start)$/i, 'home'], [/^(ตะกร้า|ดูตะกร้า|ตะกร้าสินค้า|cart)$/i, 'cart'], [/^(ติดตามคำสั่งซื้อ|ติดตามพัสดุ|เช็[คก]สถานะ|สถานะคำสั่งซื้อ|คำสั่งซื้อของฉัน)$/, 'track'], [/^(ยกเลิกการสั่งซื้อ|หยุด|cancel)$/i, 'stop'], [/^(แอดมิน|คุยกับแอดมิน|ติดต่อแอดมิน|เจ้าหน้าที่|admin)$/i, 'talk']];
 function typed(x, s, t) {
   const f = s.f, list = { province: () => provinces(), district: () => districts(f.province), subdistrict: () => subdistricts(f.province, f.district) }[s.step];
   if (list) {
     const whole = readAddress(t); if (whole) { const d = f.detail; setPlace(f, whole.province, whole.district, whole.subdistrict); f.detail = whole.detail.length > 1 ? whole.detail : d; return next(x, s); }
     const r = match(s.step, t, list(), f.province), data = { province: (v) => 'pv|' + v, district: (v) => `ds|${f.province}|${v}`, subdistrict: (v) => `sd|${f.province}|${f.district}|${v}` }[s.step], head = { province: 'จังหวัด', district: 'อำเภอ / เขต', subdistrict: 'ตำบล / แขวง' }[s.step];
     if (r.hit) { if (s.step === 'province') setPlace(f, r.hit); else if (s.step === 'district') setPlace(f, f.province, r.hit); else setPlace(f, f.province, f.district, r.hit); return next(x, s); }
+    const tell = r.near.length ? '' : aside(x, t); if (tell) return next(x, s, tell);
     return [C.say(r.near.length ? `หมายถึง${head}ไหน กดเลือกด้านล่างได้เลย` : `ไม่พบ${head} "${t.slice(0, 40)}" กรุณาพิมพ์ใหม่ หรือกดเลือกจากรายชื่อด้านบน`, C.quick(r.near.map((v) => C.post(v, data(v))), STOP, TALK))];
   }
   switch (s.step) {
     case 'name': {
       const all = readAll(t); if (all) { const { name, phone, detail, ...place } = all; if (name) f.name = name; if (phone) f.phone = phone; if (detail.length > 1) f.detail = detail; setPlace(f, place.province, place.district, place.subdistrict); return next(x, s, name ? '' : 'ได้ที่อยู่แล้ว'); }
       const tel = /(?:\+?66|0)[\d\s-]{7,12}\d/.exec(t), name = (tel ? t.replace(tel[0], ' ') : t).replace(/\s+/g, ' ').trim().slice(0, 80);
-      if (ASKING.test(t) || name.length < 2 || !/\p{L}{2}/u.test(name)) return next(x, s, ASKING.test(t) ? 'ถ้าต้องการสอบถาม กด "คุยกับแอดมิน" ด้านล่างได้เลย' : 'กรุณาพิมพ์ชื่อผู้รับ');
+      if (ASKING.test(t) || name.length < 2 || !/\p{L}{2}/u.test(name)) return next(x, s, aside(x, t) || (ASKING.test(t) ? 'ถ้าต้องการสอบถาม กด "คุยกับแอดมิน" ด้านล่างได้เลย' : 'กรุณาพิมพ์ชื่อผู้รับ'));
       f.name = name; if (tel && readPhone(tel[0])) f.phone = readPhone(tel[0]); return next(x, s);
     }
-    case 'phone': { const p = readPhone(t); if (!p) return next(x, s, 'กรุณาพิมพ์เบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0'); f.phone = p; return next(x, s); }
-    case 'detail': { const a = readAddress(t); if (a) { setPlace(f, a.province, a.district, a.subdistrict); if (a.detail.length < 2) return next(x, s, 'ขอบ้านเลขที่ หมู่ หรือถนนเพิ่มอีกนิด'); f.detail = a.detail; return next(x, s); } const d = t.replace(/\s+/g, ' ').trim().slice(0, 160); if (d.length < 2) return next(x, s, 'กรุณาพิมพ์บ้านเลขที่ และถนนหรือหมู่'); f.detail = d; return next(x, s); }
+    case 'phone': { const p = readPhone(t); if (!p) return next(x, s, aside(x, t) || 'กรุณาพิมพ์เบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0'); f.phone = p; return next(x, s); }
+    case 'detail': { const tell = /\d/.test(t) ? '' : aside(x, t); if (tell) return next(x, s, tell); const a = readAddress(t); if (a) { setPlace(f, a.province, a.district, a.subdistrict); if (a.detail.length < 2) return next(x, s, 'ขอบ้านเลขที่ หมู่ หรือถนนเพิ่มอีกนิด'); f.detail = a.detail; return next(x, s); } const d = t.replace(/\s+/g, ' ').trim().slice(0, 160); if (d.length < 2) return next(x, s, 'กรุณาพิมพ์บ้านเลขที่ และถนนหรือหมู่'); f.detail = d; return next(x, s); }
     case 'note': f.note = t.slice(0, 300); return next(x, s);
-    case 'qty': { const m = /^\D{0,12}(\d{1,3})\D{0,12}$/.exec(t.replace(/[๐-๙]/g, (d) => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d))), w = s.want; if (!w) return cart(x, s); if (!m || (w.add && !+m[1])) return askQty(x, s, w.pid, w.vid, w.add); return put(x, s, w.pid, w.vid, +m[1], w.add); }
-    case 'fulfil': case 'pay': return next(x, s, 'กดเลือกจากปุ่มด้านล่างได้เลย');
-    case 'review': return /^(ยืนยัน|ตกลง|โอเค|ถูกต้อง|ok)/i.test(t) ? next(x, s, 'กดปุ่มยืนยันในใบสรุปด้านล่างได้เลย') : [];
-    case 'slip': return /(โอน|จ่าย|ชำระ|ส่ง).{0,8}แล้ว/.test(t) ? [C.say('โอนแล้วส่งรูปสลิปในแชทนี้ได้เลย', C.quick({ type: 'cameraRoll', label: 'เลือกรูปสลิป' }, C.post('ดู QR อีกครั้ง', 'owe'), TALK))] : [];
+    case 'qty': { const m = /^\D{0,12}(\d{1,3})\D{0,12}$/.exec(t.replace(/[๐-๙]/g, (d) => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d))), w = s.want; if (!w) return cart(x, s); if (!m && ASKING.test(t)) { s.step = ''; return null; } if (!m || (w.add && !+m[1])) return askQty(x, s, w.pid, w.vid, w.add); return put(x, s, w.pid, w.vid, +m[1], w.add); }
+    case 'fulfil': case 'pay': return next(x, s, aside(x, t) || 'กดเลือกจากปุ่มด้านล่างได้เลย');
+    case 'review': return /^(ยืนยัน|ตกลง|โอเค|ถูกต้อง|ok)/i.test(t) ? next(x, s, 'กดปุ่มยืนยันในใบสรุปด้านล่างได้เลย') : extra(x, s, t, C.post('กลับไปยืนยัน', 'go'));
+    case 'slip': return /(โอน|จ่าย|ชำระ|ส่ง).{0,8}แล้ว/.test(t) ? [C.say('โอนแล้วส่งรูปสลิปในแชทนี้ได้เลย', C.quick({ type: 'cameraRoll', label: 'เลือกรูปสลิป' }, C.post('ดู QR อีกครั้ง', 'owe'), TALK))] : extra(x, s, t, C.post('ดู QR อีกครั้ง', 'owe'));
   }
   return null;
 }
@@ -201,17 +228,20 @@ export async function answer(x, s, e) {
   if (e.type !== 'message') return []; const m = e.message || {};
   if (m.type === 'image') return slip(x, s, user, m); if (m.type !== 'text') return [];
   const t = String(m.text || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim(); if (!t) return [];
-  const word = WORD.find(([re]) => re.test(t)); if (word) return press(x, s, user, word[1]);
+  const sos = urgent(x, t); if (sos) { hold(s, CHAT); return [C.say(sos, C.quick(s.step && s.step !== 'slip' ? C.post('กลับไปสั่งซื้อ', 'go') : null, TALK))]; }
+  const word = WORD.find(([re]) => re.test(t)); if (word) return press(x, s, user, word[1]); if (t === 'ยกเลิก' && s.step && s.step !== 'slip') return press(x, s, user, 'stop');
   const c = C.shownCats(x).find((k) => k.name === t); if (c) return press(x, s, user, 'cat|' + c.id);
   const r = s.step ? typed(x, s, t) : null; if (r) return r;
-  // ทักมาครั้งแรกหรือหายไปหลายวัน แนะนำหมวดสินค้าก่อน จากนั้นเงียบ ไม่แทรกตอนคุยกับแอดมิน
-  return (s.hush && now - s.hush < HUSH) || (s.hi && now - s.hi < GREET) ? [] : home(x, s, true);
+  if (held(s)) return pass(x, s); const first = !s.hi || now - s.hi > GREET; if (hello(t)) return home(x, s, first); if (nod(t)) return first ? home(x, s, true) : [];
+  const out = await ask(x, s, user, t); if (out) return out;
+  // ทักมาครั้งแรกด้วยเรื่องที่ไม่มีคำตอบ ส่งต่อแอดมินและแนะนำหมวดสินค้าระหว่างรอ
+  const wait = pass(x, s); if (!first) return wait; s.hi = now; return [C.say(wait[0].text + '\nระหว่างรอ เลือกดูสินค้าตามหมวดได้เลย'), C.cats(x, C.quick(owes(s), TALK))];
 }
 
 // ข้อความของลูกค้าคนเดียวกันทำทีละข้อความ กดรัว ๆ แล้วตะกร้าไม่หาย
 const line = new Map();
 function inTurn(k, job) { const p = (line.get(k) || Promise.resolve()).then(job, job); line.set(k, p); p.finally(() => { if (line.get(k) === p) line.delete(k); }).catch(() => {}); return p; }
-const fresh = () => ({ step: '', cart: [], f: {}, oid: '', owe: '', hi: 0, hush: 0, ev: [] });
+const fresh = () => ({ step: '', cart: [], f: {}, oid: '', owe: '', hi: 0, until: 0, ev: [] });
 async function one(box, base, e) {
   const user = e.source.userId, k = keyOf(user), c = getCache(); let out, s;
   try {

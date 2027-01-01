@@ -43,6 +43,7 @@ window.App = (function () {
         var t = icon(x[1], 25) + (x[0] === 'cart' ? '<span class="cnt" data-count>' + n + '</span>' : '') + '<span>' + x[2] + '</span>';
         return x[0] ? '<a href="#' + x[0] + '" data-nav="' + x[0] + '">' + t + '</a>' : '<button type="button" data-chat="" aria-haspopup="dialog">' + t + '</button>';
       }).join('') + '</nav><button type="button" class="fab" data-chat="" aria-haspopup="dialog">' + icon('chat', 25) + 'สอบถามร้าน</button>';
+    chatDot();
   }
   function marks() {
     var s = section(here);
@@ -112,10 +113,13 @@ window.App = (function () {
   // แท็บอื่นแก้ข้อมูล: วาดใหม่ถ้าไม่ได้กำลังพิมพ์อยู่
   window.addEventListener('store:remote', function () { var a = document.activeElement; if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return; paint(); shell(); marks(); refresh(); });
 
+  // จุดบนปุ่มแชทเมื่อร้านตอบแล้วแต่ยังไม่ได้เปิดอ่าน
+  function chatDot() { var n = Net.on ? Net.unheard() : 0; document.querySelectorAll('#bottom [data-chat]').forEach(function (b) { b.classList.toggle('dot', n > 0); if (n) b.setAttribute('aria-label', 'แชท ร้านตอบแล้ว'); else b.removeAttribute('aria-label'); }); }
   function brandChanged() { paint(); shell(); marks(); if (mode === 'admin') Admin.marks(here.slice(6)); }
   function start() { paint(); mode = ''; render(false); if (hash() === 'contact') document.getElementById('contact').scrollIntoView(); }
 
-  return { start: start, refresh: refresh, go: go, brandChanged: brandChanged };
+  return { chatDot: chatDot, start: start, refresh: refresh, go: go, brandChanged: brandChanged };
 })();
 window.App.start();
+if (window.Net.on && !window.Net.down && window.Store.get('chatLog', []).length) window.Net.hear().then(window.App.chatDot, function () {});
 window.Keep.start();

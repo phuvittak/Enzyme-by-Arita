@@ -270,3 +270,10 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
 /* เข้าสู่ระบบหลังบ้าน และค้นหาคำสั่งซื้อ */
 .gate { max-width: 420px; margin: 0 auto; } .gate .lead2 { margin: 6px 0 20px; } .gate .box { margin: 0; }
 .tkf { max-width: 640px; margin: 44px 0 0; padding-top: 28px; border-top: 1px solid var(--rule); } .tkf h2 { font-size: 23px; } .tkf .grid2 { margin: 14px 0; } .tkf .err { margin-top: 10px; }
+
+/* ข้อความถึงร้านในเว็บ */
+.talk { display: grid; gap: 10px; margin: 0 0 18px; } .talk:empty { display: none; } .talk li { max-width: 84%; } .talk p { padding: 9px 14px; border-radius: 12px; background: var(--tint); overflow-wrap: anywhere; } .talk small { display: block; padding: 2px 6px 0; font-size: 14px; color: var(--muted); }
+.talk .me { justify-self: end; } .talk .me p { background: var(--ink); color: #fff; } .talk .me small { text-align: right; } .talk.shop .me { justify-self: start; } .talk.shop .me p { background: var(--tint); color: inherit; } .talk.shop .me small { text-align: left; } .talk.shop .us { justify-self: end; } .talk.shop .us p { background: var(--ink); color: #fff; } .talk.shop .us small { text-align: right; }
+.sendw { width: 100%; } .sendw .small { margin-top: 8px; color: var(--muted); } .sendw .small:empty { display: none; } .sendw .alt { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 4px; } .who { margin-top: 18px; } .who[hidden] { display: none; }
+#bottom .dot { position: relative; } #bottom .dot::after { content: ""; position: absolute; top: 6px; right: 50%; margin-right: -18px; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: var(--berry); } #bottom .fab.dot::after { top: 2px; right: 20px; margin: 0; }
+.reply .dlg-f { display: flex; align-items: center; } .reply .talk { margin-top: 14px; }

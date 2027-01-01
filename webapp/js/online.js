@@ -35,6 +35,18 @@ window.Net = (function () {
       fresh.slice().reverse().forEach(function (o) { S.keepBought(o, true); }); return { orders: r.orders, changed: fresh.length > 0 };
     });
   }
+  // ข้อความถึงร้าน: ถามคำตอบใหม่เฉพาะตอนเปิดกล่องข้อความค้างไว้
+  function talkKey(make) { var k = S.get('chatKey'); if (!k && make) { var r = new Uint8Array(24); crypto.getRandomValues(r); k = btoa(String.fromCharCode.apply(null, r)).replace(/\+/g, '-').replace(/\//g, '_'); S.set('chatKey', k); } return k; }
+  function heard(r) { S.set('chatLog', r.m); return r.m; }
+  function say(f) { return call('api/chat', { op: 'say', key: talkKey(true), text: f.text, name: f.name, phone: f.phone }).then(heard); }
+  function hear() { var k = talkKey(); return k ? call('api/chat', { op: 'get', key: k }).then(heard) : Promise.resolve([]); }
+  function listen(got) {
+    var last = 0, t = setInterval(function () { if (document.hidden || !talkKey()) return; tick().then(function (v) { if (v === last) return; last = v; return hear().then(got); }).catch(function () {}); }, 10000);
+    return function () { clearInterval(t); };
+  }
+  // ร้านตอบแล้วแต่ลูกค้ายังไม่ได้อ่าน
+  function unheard() { var m = S.get('chatLog', []), seen = S.get('chatSeen', ''); return m.filter(function (x) { return x.w === 's' && x.at > seen; }).length; }
+
   // สถานะล่าสุดของคำสั่งซื้อที่เก็บในเครื่องนี้ ไม่ถามซ้ำภายใน 12 วินาที
   var asked = {};
   function follow(list, done) {
@@ -67,9 +79,9 @@ window.Net = (function () {
   function newest(a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; }
   function adopt(r) {
     Object.assign(files, r.orders); var list = []; Object.keys(files).forEach(function (f) { list = list.concat(files[f]); });
-    shop = r.shop || shop; S.enter(Object.assign({}, shop, { orders: list.sort(newest) }));
+    shop = r.shop || shop; talks = r.chat || talks; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: talks }));
   }
-  var shop = {}, noted = false;
+  var shop = {}, talks = [], noted = false;
   function load() {
     return admin({ op: 'load', all: all || undefined, notes: !noted }).then(function (r) {
       if (r.notes) { window.OWNER_NOTES = r.notes.notes; window.OWNER_ASK = r.notes.ask; } noted = true; files = {}; adopt(r); return r;
@@ -80,6 +92,7 @@ window.Net = (function () {
   function redraw() { window.App.brandChanged(); window.App.refresh(); }
 
   // ---------- คำสั่งซื้อใหม่ขึ้นเอง ----------
+  function waiting() { return S.chats().reduce(function (n, t) { return n + (t.wait || 0); }, 0); }
   function tick() { return fetch('api/tick', { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (j) { return j.v; }); }
   function watch() {
     clearInterval(poll); poll = setInterval(look, 20000);
@@ -87,10 +100,11 @@ window.Net = (function () {
   function look() {
     if (!S.inside() || document.hidden || pending() || out) return;
     tick().then(function (v) {
-      if (v === version || pending()) return; var had = {}; S.orders().forEach(function (o) { had[o.id] = 1; });
+      if (v === version || pending()) return; var had = {}, told = waiting(); S.orders().forEach(function (o) { had[o.id] = 1; });
       return load().then(function () {
         version = v; var fresh = S.orders().filter(function (o) { return !had[o.id] && o.web; });
         if (typing()) window.App.brandChanged(); else redraw();
+        if (!fresh.length && waiting() > told) { bell(); note(icon('chat') + '<span>มีข้อความใหม่จากลูกค้า</span>', 9000); window.dispatchEvent(new CustomEvent('talk')); }
         if (fresh.length) { bell(); note(icon('bill') + '<span>คำสั่งซื้อใหม่ ' + (fresh.length > 1 ? fresh.length + ' รายการ' : esc(fresh[0].customer.name) + ' ' + U.baht(fresh[0].total) + ' บาท') + '</span>', 9000); }
       });
     }).catch(function (e) { if (e.status === 401) { out = true; again(); } });
@@ -155,5 +169,5 @@ window.Net = (function () {
       } });
   }
 
-  return { on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

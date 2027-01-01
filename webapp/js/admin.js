@@ -3,7 +3,7 @@
 window.Admin = (function () {
   'use strict';
   var S = window.Store, U = window.UI, Shop = window.Shop, Net = window.Net, esc = U.esc, baht = U.baht, icon = U.icon;
-  var MENU = [['', 'chart', 'ภาพรวม'], ['orders', 'bill', 'คำสั่งซื้อ'], ['line', 'chat', 'แชท LINE'], ['products', 'box', 'สินค้า'], ['analysis', 'eye', 'วิเคราะห์'], ['missing', 'list', 'รอข้อมูล'], ['customers', 'users', 'ลูกค้า'], ['brand', 'paint', 'แบรนด์'], ['shop', 'gear', 'ตั้งค่าร้าน']];
+  var MENU = [['', 'chart', 'ภาพรวม'], ['orders', 'bill', 'คำสั่งซื้อ'], ['chat', 'chat', 'ข้อความ'], ['line', 'chat', 'แชท LINE'], ['products', 'box', 'สินค้า'], ['analysis', 'eye', 'วิเคราะห์'], ['missing', 'list', 'รอข้อมูล'], ['customers', 'users', 'ลูกค้า'], ['brand', 'paint', 'แบรนด์'], ['shop', 'gear', 'ตั้งค่าร้าน']].filter(function (m) { return Net.on || m[0] !== 'chat'; });
 
   // ---------- โครงหลังบ้าน ----------
   function head() {
@@ -15,11 +15,11 @@ window.Admin = (function () {
   function marks(sub) {
     var on; document.querySelectorAll('[data-menu]').forEach(function (a) { if (a.dataset.menu === sub) { a.setAttribute('aria-current', 'page'); on = a; } else a.removeAttribute('aria-current'); });
     var n = S.orders().filter(function (o) { return o.status === 'new'; }).length, m = missing().filter(function (x) { return !x.done; }).length;
-    var set = function (k, v) { var e = document.querySelector('[data-badge="' + k + '"]'); if (e) e.textContent = v || ''; }; set('orders', n); set('missing', m);
+    var set = function (k, v) { var e = document.querySelector('[data-badge="' + k + '"]'); if (e) e.textContent = v || ''; }; set('orders', n); set('missing', m); set('chat', S.chats().reduce(function (k, t) { return k + (t.wait ? 1 : 0); }, 0));
     if (on && on.parentNode.scrollWidth > on.parentNode.clientWidth) on.parentNode.scrollLeft = on.offsetLeft - 60;
   }
   function page(sub) {
-    var f = { '': home, orders: orders, line: linePage, products: products, analysis: analysis, missing: missingPage, customers: customers, brand: brand, shop: settings };
+    var f = { '': home, orders: orders, chat: Net.on ? chatPage : Shop.notFound, line: linePage, products: products, analysis: analysis, missing: missingPage, customers: customers, brand: brand, shop: settings };
     return Object.prototype.hasOwnProperty.call(f, sub) ? f[sub]() : Shop.notFound();
   }
   function headline(title, sub, tools) { return '<header class="ah"><div><h1 tabindex="-1">' + title + '</h1>' + (sub ? '<p class="muted">' + sub + '</p>' : '') + '</div>' + (tools ? '<div class="tl">' + tools + '</div>' : '') + '</header>'; }
@@ -71,6 +71,7 @@ window.Admin = (function () {
     top = Object.keys(top).map(function (k) { return top[k]; }).sort(function (x, y) { return y.s - x.s; }).slice(0, 5);
     var todo = [];
     if (wait) todo.push(['#admin-orders', 'bill', 'คำสั่งซื้อรอยืนยัน', wait + ' คำสั่งซื้อ']);
+    var talk = S.chats().filter(function (t) { return t.wait; }).length; if (talk) todo.push(['#admin-chat', 'chat', 'ข้อความจากลูกค้า', talk + ' คนรอคำตอบ']);
     if (pack) todo.push(['#admin-orders', 'truck', 'รอเตรียมและจัดส่ง', pack + ' คำสั่งซื้อ']);
     if (low.length) todo.push(['#admin-products', 'box', 'สินค้าใกล้หมดหรือหมด', low.slice(0, 2).map(function (l) { return l.p.name + ' เหลือ ' + l.n; }).join(', ') + (low.length > 2 ? ' และอีก ' + (low.length - 2) : '')]);
     if (miss.length) todo.push(['#admin-missing', 'list', 'ข้อมูลที่รอเจ้าของ', miss.length + ' ข้อ']);
@@ -342,6 +343,29 @@ window.Admin = (function () {
       } };
   }
 
+  // ---------- ข้อความจากเว็บ ----------
+  function chatPage() {
+    var l = S.chats();
+    return { title: 'ข้อความ', html: headline('ข้อความ', 'ลูกค้าส่งจากปุ่มสอบถามร้านในเว็บ คำตอบของร้านขึ้นในกล่องเดิมของลูกค้า') + (l.length ? '<ul class="ol ct">' + l.map(function (t) {
+      var x = t.m[t.m.length - 1] || { t: '', w: 'c' };
+      return '<li><button type="button" class="or" data-talk="' + esc(t.k) + '"><span><b>' + esc(t.name || 'ลูกค้าในเว็บ') + '</b><small>' + esc(t.phone ? phoneText(t.phone) : 'ไม่ได้ฝากเบอร์') + '</small></span><span class="o3">' + (x.w === 's' ? 'ร้าน: ' : '') + esc(x.t) + '</span><span><small>' + U.dateTime(t.at) + '</small></span><span class="o5">' + (t.wait ? '<span class="st new">ยังไม่ได้ตอบ</span>' : '') + '</span></button></li>';
+    }).join('') + '</ul>' : '<section class="pn first"><div class="empty">' + icon('chat', 54) + '<h2>ยังไม่มีข้อความ</h2><p>เมื่อลูกค้าส่งข้อความ จะขึ้นที่นี่เองพร้อมเสียงแจ้ง</p></div></section>'),
+      after: function (root) { root.addEventListener('click', function (e) { var b = e.target.closest('[data-talk]'); if (b) talkDialog(b.dataset.talk); }); } };
+  }
+  function talkDialog(k) {
+    function find() { return S.chats().find(function (x) { return x.k === k; }); }
+    var t = find(); if (!t) return;
+    U.dialog({ key: 'talk ' + k, title: t.name || 'ลูกค้าในเว็บ', cls: 'chatbox reply', body: (t.phone ? '<p><a href="tel:' + esc(t.phone.replace(/[^\d+]/g, '')) + '">' + esc(phoneText(t.phone)) + '</a></p>' : '<p class="muted">ลูกค้าไม่ได้ฝากเบอร์ไว้ จะเห็นคำตอบเมื่อเปิดเว็บอีกครั้ง</p>') + '<ul class="talk shop" id="tk-log"></ul><div class="f"><label for="tk-r">ตอบลูกค้า</label><textarea id="tk-r" rows="3" maxlength="1000"></textarea></div>',
+      foot: '<button type="button" class="link dl" data-act="del">ลบบทสนทนา</button>' + btn('send', 'ส่งคำตอบ', 'chat'),
+      init: function (d, close) {
+        var ul = d.querySelector('#tk-log'), r = d.querySelector('#tk-r');
+        function draw() { var x = find(); if (!x || !ul.isConnected) { window.removeEventListener('talk', draw); return; } ul.innerHTML = Shop.bubbles(x.m); ul.lastElementChild.scrollIntoView({ block: 'nearest' }); }
+        draw(); window.addEventListener('talk', draw); r.focus();
+        wire(d, { send: function () { var v = r.value.trim(); if (!v) { r.focus(); return; } S.chatReply(k, v, new Date().toISOString()); r.value = ''; draw(); },
+          del: function () { U.confirm({ title: 'ลบบทสนทนานี้', text: 'ข้อความทั้งหมดของ ' + (t.name || 'ลูกค้ารายนี้') + ' จะถูกลบและกู้คืนไม่ได้', yes: 'ลบ', danger: true }).then(function (y) { if (y) { S.chatRemove(k); close(); } }); } });
+      }, onClose: again });
+  }
+
   // ---------- แชท LINE ----------
   // ลูกค้าทักในเว็บหรือใน LINE ข้อความไปรวมที่บัญชี LINE Official Account ของร้านที่เดียว (กล่องแชทฝั่งลูกค้าอยู่ใน js/shop.js)
   // ชื่อเมนูและขั้นตอนตรวจกับศูนย์ช่วยเหลือของ LINE เมื่อ 30 ธ.ค. 2569
@@ -363,7 +387,7 @@ window.Admin = (function () {
   }
   function linePage() {
     var b = S.brand(), out = function (href, text) { return '<a href="' + href + '" target="_blank" rel="noopener">' + text + '</a>'; };
-    return { title: 'แชท LINE', html: headline('แชท LINE', 'ลูกค้าทักในเว็บหรือทักใน LINE ข้อความเข้า LINE ของร้านที่เดียว') + '<div class="ag two1"><div>' +
+    return { title: 'แชท LINE', html: headline('แชท LINE', Net.on ? 'ใส่ไอดีแล้วลูกค้าเลือกทักร้านทาง LINE ได้ ส่วนข้อความที่ส่งในเว็บอยู่ที่เมนูข้อความ' : 'ลูกค้าทักในเว็บหรือทักใน LINE ข้อความเข้า LINE ของร้านที่เดียว') + '<div class="ag two1"><div>' +
       '<section class="pn stack"><h2>ไอดี LINE ของร้าน</h2><div class="f"><label for="l-id">ไอดี LINE Official Account</label><input type="text" id="l-id" value="' + esc(b.line) + '" maxlength="160" placeholder="เช่น @123abcde" autocomplete="off" autocapitalize="none" spellcheck="false"><p class="lst" id="l-st" role="status"></p></div><div id="l-try"></div><div><button type="button" class="btn ghost sm" data-chat="">' + icon('eye', 20) + 'ดูกล่องแชทที่ลูกค้าเห็น</button></div></section>' +
       '<section class="pn"><h2>เปิดบัญชี LINE ของร้าน</h2><p class="lead2">สมัครฟรี ใช้บัญชี LINE ส่วนตัวที่มีอยู่เข้าสู่ระบบได้</p><ol class="nums">' + [
         'ติดตั้งแอป LINE Official Account ' + out(OA.ios, 'iPhone') + ' หรือ ' + out(OA.android, 'Android') + ' หรือ' + out(OA.web, 'สมัครบนเว็บ'),
@@ -374,10 +398,11 @@ window.Admin = (function () {
         Net.on ? '' : 'ให้ลูกค้าทุกคนใช้ได้ ไปที่ <a href="#admin-shop">ตั้งค่าร้าน</a> แล้วคัดลอกไฟล์เผยแพร่'
       ].filter(Boolean).map(function (x) { return '<li><span>' + x + '</span></li>'; }).join('') + '</ol></section></div><div>' +
       '<section class="pn"><h2>ข้อความเข้าร้านอย่างไร</h2><ul class="flow">' + [
-        ['ลูกค้าทักในเว็บจากโทรศัพท์', 'LINE เปิดแชทของร้านพร้อมข้อความที่พิมพ์ไว้ ลูกค้ากดส่งอีกครั้ง'],
-        ['ลูกค้าทักในเว็บจากคอมพิวเตอร์', 'เว็บแสดง QR พร้อมข้อความ ลูกค้าสแกนด้วยโทรศัพท์แล้วกดส่ง'],
+        Net.on ? ['ลูกค้าพิมพ์ในเว็บแล้วกดส่งถึงร้าน', 'ข้อความเข้าเมนูข้อความในหลังบ้าน ตอบกลับได้จากที่นั่น'] : null,
+        Net.on ? ['ลูกค้ากดทักทาง LINE ในเว็บ', 'LINE เปิดแชทของร้านพร้อมข้อความที่พิมพ์ไว้ ลูกค้ากดส่งอีกครั้ง'] : ['ลูกค้าทักในเว็บจากโทรศัพท์', 'LINE เปิดแชทของร้านพร้อมข้อความที่พิมพ์ไว้ ลูกค้ากดส่งอีกครั้ง'],
+        Net.on ? null : ['ลูกค้าทักในเว็บจากคอมพิวเตอร์', 'เว็บแสดง QR พร้อมข้อความ ลูกค้าสแกนด้วยโทรศัพท์แล้วกดส่ง'],
         ['ลูกค้าทักใน LINE', 'พิมพ์ในแชทของร้านได้ตามปกติ']
-      ].map(function (x) { return '<li><b>' + U.th(x[0]) + '</b><span>' + U.th(x[1]) + '</span></li>'; }).join('') + '</ul><p class="to">' + icon('chat', 28) + '<span><b>ทุกข้อความขึ้นในแอป LINE Official Account ของร้าน</b> ' + U.th('เห็นชื่อลูกค้า และตอบกลับในแชทนั้นได้เลย') + '</span></p><p class="hint">' + U.th('LINE ไม่ให้เว็บส่งข้อความแทนลูกค้า ลูกค้าจึงต้องกดส่งเองหนึ่งครั้ง') + '</p></section>' +
+      ].filter(Boolean).map(function (x) { return '<li><b>' + U.th(x[0]) + '</b><span>' + U.th(x[1]) + '</span></li>'; }).join('') + '</ul><p class="to">' + icon('chat', 28) + '<span><b>' + (Net.on ? 'ข้อความทาง LINE ขึ้นในแอป' : 'ทุกข้อความขึ้นในแอป') + ' LINE Official Account ของร้าน</b> ' + U.th('เห็นชื่อลูกค้า และตอบกลับในแชทนั้นได้เลย') + '</span></p><p class="hint">' + U.th('LINE ไม่ให้เว็บส่งข้อความแทนลูกค้า ลูกค้าจึงต้องกดส่งเองหนึ่งครั้ง') + '</p></section>' +
       '<section class="pn stack"><h2>ตั้งค่าเพิ่มใน LINE</h2><div class="f"><label for="l-hi">ข้อความทักทาย เมื่อลูกค้าเพิ่มเพื่อน</label><textarea id="l-hi" rows="7" readonly>' + esc(greeting(b)) + '</textarea><span class="hint">วางในเมนูข้อความทักทายของ LINE Official Account</span></div><div>' + btn('hi', 'คัดลอกข้อความทักทาย', 'copy', 'ghost') + '</div><div><h3>คำตอบอัตโนมัติ</h3><p>ใส่คำค้นและคำตอบจากไฟล์ <span class="nb">คำถาม-คำตอบ_สำหรับLINEและเว็บ.csv</span> ' + U.th('ในเมนูข้อความตอบกลับอัตโนมัติ LINE ตอบให้เมื่อลูกค้าพิมพ์ตรงกับคำค้นทั้งข้อความ ข้อความอื่นร้านตอบเองในแชท') + '</p></div><p class="hint">การตอบแชท ข้อความทักทาย และคำตอบอัตโนมัติไม่นับโควตา ส่วนการส่งหาเพื่อนทุกคนพร้อมกัน แพ็กเกจฟรีส่งได้เดือนละ 300 ข้อความ (ข้อมูล ธ.ค. 2569)</p></section></div></div>',
       after: function (root) {
         var i = root.querySelector('#l-id'), st = root.querySelector('#l-st'), box = root.querySelector('#l-try');

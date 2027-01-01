@@ -9,7 +9,7 @@ import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'shop-')), token = randomBytes(24).toString('base64url'), PASS = randomBytes(9).toString('hex');
 process.env.SHOP_DB = dir; process.env.SHOP_SETUP = join(dir, 'setup.json');
 writeFileSync(process.env.SHOP_SETUP, JSON.stringify({ hash: createHash('sha256').update(token).digest('hex'), until: '2099-01-01' }));
-const api = Object.fromEntries(await Promise.all(['published', 'order', 'track', 'admin', 'img'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
+const api = Object.fromEntries(await Promise.all(['published', 'order', 'track', 'admin', 'img', 'chat'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
 const { open, thai } = await import('../server/logic.js'), db = await import('../server/db.js');
 
 let jar = '', ip = 0;
@@ -74,6 +74,15 @@ test('สำรองแล้วกู้คืน', async () => {
   const l = await admin('load'), list = Object.values(l.orders).flat(), o = { app: 'ezshop', v: 1, data: l.shop.dataVersion, ...l.shop, orders: list }; await act(['removeOrders', list.map((x) => x.id)], ['saveBrand', { name: 'เปลี่ยนชื่อ' }]);
   assert.equal(Object.values((await admin('load')).orders).flat().length, 0); const r = await act(['importAll', JSON.stringify(o)]); assert.equal(r.status, 200); assert.equal(r.shop.brand.name, 'ร้านทดสอบ'); assert.equal(r.shop.orders, undefined); assert.equal(Object.values((await admin('load')).orders).flat().length, list.length);
   assert.equal((await act(['importAll', 'ไม่ใช่'])).status, 400); assert.equal((await act(['wipe'])).status, 400);
+});
+test('ข้อความ: เข้าหลังบ้าน ร้านตอบแล้วลูกค้าเห็น คนอื่นอ่านไม่ได้', async () => {
+  const key = randomBytes(24).toString('base64url'), other = randomBytes(24).toString('base64url'), say = (k, text, more) => call('chat', { op: 'say', key: k, text, ...more }, { who: false });
+  assert.equal((await say('สั้น', 'x')).status, 400); assert.equal((await say(key, '  ')).status, 400);
+  const rs = await Promise.all([say(key, 'มีของไหม', { name: 'เอ', phone: '0800000001' }), say(other, 'ค่าส่งเท่าไร')]); assert.deepEqual(rs.map((r) => r.status), [200, 200]);
+  let l = (await admin('load')).chat; assert.equal(l.length, 2); const t = l.find((x) => x.k === key); assert.deepEqual([t.name, t.phone, t.wait, t.m[0].t], ['เอ', '0800000001', 1, 'มีของไหม']);
+  const at = new Date().toISOString(), op = ['chatReply', key, 'มีค่ะ', at]; await act(op); const r = await act(op); assert.equal(r.chat[0].k, key); assert.equal(r.chat[0].wait, 0); assert.equal(r.chat[0].m.length, 2);
+  assert.deepEqual((await call('chat', { op: 'get', key }, { who: false })).m.map((x) => x.w), ['c', 's']); assert.equal((await call('chat', { op: 'get', key: randomBytes(24).toString('base64url') }, { who: false })).m.length, 0);
+  await act(['chatRemove', other]); l = (await admin('load')).chat; assert.equal(l.length, 1); assert.ok(!(await pub()).text.includes('มีค่ะ'));
 });
 test('แก้พร้อมกันไม่มีอะไรหาย', async () => {
   await Promise.all([1, 2, 3, 4, 5, 6].map((i) => act(['saveProduct', 'zezade', { ['k' + i]: i }]))); const p = (await db.read('shop')).products.zezade; for (const i of [1, 2, 3, 4, 5, 6]) assert.equal(p['k' + i], i);

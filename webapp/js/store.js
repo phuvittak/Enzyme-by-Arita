@@ -11,7 +11,7 @@ window.Store = (function () {
   'use strict';
   var NS = 'ezshop1.', mem = {}, persistent = true, ONLINE = window.ONLINE || null, shared = null;
   // ข้อมูลของร้าน ส่วนคีย์อื่น (ตะกร้า ที่อยู่ที่กรอกค้าง คำสั่งซื้อของลูกค้าเอง) เก็บในเครื่องของแต่ละคนเสมอ
-  var OWN = { brand: 1, products: 1, costs: 1, orders: 1, asked: 1, askDone: 1, faq: 1, before: 1, dataVersion: 1 };
+  var OWN = { brand: 1, products: 1, costs: 1, orders: 1, asked: 1, askDone: 1, faq: 1, before: 1, dataVersion: 1, chat: 1 };
 
   function get(key, fallback) {
     if (ONLINE && OWN[key]) return shared && shared[key] !== undefined ? shared[key] : fallback;
@@ -264,6 +264,13 @@ window.Store = (function () {
   function clearAsked() { set('asked', []); }
   function setAskDone(all) { return set('askDone', all); }
 
+  // ---------- ข้อความจากลูกค้าในเว็บ (เว็บจริงเท่านั้น เก็บบนเซิร์ฟเวอร์ ดู api/chat.js) ----------
+  // แต่ละบทสนทนา { k กุญแจ, name, phone, at, wait จำนวนข้อความที่ร้านยังไม่ได้ตอบ, m: [{ w: 'c' ลูกค้า | 's' ร้าน, t, at }] }
+  function chats() { return get('chat', []); }
+  function talk(k, f) { var l = copy(chats()), t = l.find(function (x) { return x.k === k; }); if (t) { f(t); set('chat', l.filter(function (x) { return !x.gone; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; })); } }
+  function chatReply(k, text, at) { talk(k, function (t) { t.m.push({ w: 's', t: text, at: at }); t.at = at; t.wait = 0; }); }
+  function chatRemove(k) { talk(k, function (t) { t.gone = true; }); }
+
   // ---------- สำรองข้อมูล ----------
   var KEYS = ['brand', 'products', 'costs', 'orders', 'asked', 'askDone', 'faq'];
   function exportAll() { var o = { app: 'ezshop', v: 1, at: new Date().toISOString(), data: get('dataVersion') }; KEYS.forEach(function (k) { var v = get(k); if (v !== undefined) o[k] = v; }); return JSON.stringify(o); }
@@ -292,6 +299,7 @@ window.Store = (function () {
   function owner(name, f) { return function () { var a = [].slice.call(arguments), r = f.apply(null, a); if (shared) window.Net.send(name, a); return r; }; }
 
   return {
+    chats: chats, chatReply: owner('chatReply', chatReply), chatRemove: owner('chatRemove', chatRemove),
     enter: enter, inside: inside, clearCart: function () { writeCart([]); }, republish: republish, published: published, quote: quote, makeOrder: makeOrder, patchOrder: patchOrder, moveStock: moveStock, bought: bought, keepBought: keepBought, seen: seen,
     keepNew: owner('keepNew', keepNew), clearAsked: owner('clearAsked', clearAsked), setAskDone: owner('setAskDone', setAskDone),
     get: get, set: set, drop: drop, copy: copy, isPersistent: function () { return persistent; }, carry: function () { return copy(mem); }, adopt: function (m) { if (m.dataVersion !== window.DATA_VERSION) drop('dataVersion'); Object.keys(m).forEach(function (k) { set(k, m[k]); }); migrate(); },

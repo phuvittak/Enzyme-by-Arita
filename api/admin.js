@@ -22,22 +22,24 @@ async function images(x) {
 }
 
 async function load(n, withNotes) {
-  const files = months(n), [shop, extra, ...docs] = await Promise.all([read('shop'), withNotes ? read('notes') : null, ...files.map(read)]);
+  const files = months(n), [shop, extra, chat, ...docs] = await Promise.all([read('shop'), withNotes ? read('notes') : null, read('chat'), ...files.map(read)]);
   // open() ปรับข้อมูลตามตารางราคาชุดล่าสุดให้ก่อน หลังบ้านกับหน้าร้านจึงเห็นชุดเดียวกัน
-  return { shop: open(shop).dump(), notes: extra, orders: Object.fromEntries(files.map((f, i) => [f, docs[i] ? docs[i].list : []])), months: n };
+  return { shop: open(shop).dump(), notes: extra, chat: chat ? chat.t : [], orders: Object.fromEntries(files.map((f, i) => [f, docs[i] ? docs[i].list : []])), months: n };
 }
 
 // ตั้งรหัสครั้งแรก: ลบคำสั่งซื้อที่ใช้ทดสอบก่อนเปิดร้าน
-const tidy = () => Promise.all(months(2).map((f) => update(f, (d) => { const list = d ? d.list.filter((o) => !(o.customer.name === 'ทดสอบระบบ' && o.customer.phone === '0800000000')) : []; return d && list.length < d.list.length ? { n: list.length, list } : undefined; }))).catch((e) => console.error('tidy', e.message));
+const tidy = () => Promise.all(months(2).map((f) => update(f, (d) => { const list = d ? d.list.filter((o) => !(o.customer.name === 'ทดสอบระบบ' && o.customer.phone === '0800000000')) : []; return d && list.length < d.list.length ? { n: list.length, list } : undefined; })).concat(update('chat', (d) => (d && d.t.some((t) => t.name === 'ทดสอบระบบ') ? { ...d, t: d.t.filter((t) => t.name !== 'ทดสอบระบบ') } : undefined)))).catch((e) => console.error('tidy', e.message));
 
 async function run(ops) {
   if (!Array.isArray(ops) || !ops.length || ops.length > 80) throw new Stop(400, 'ops');
-  const todo = {}, shopOps = []; const at = (id) => { const f = fileOf(id); if (!f) throw new Stop(400, 'id'); return (todo[f] = todo[f] || []); };
+  const todo = {}, shopOps = [], chatOps = []; const talk = (k, f) => chatOps.push((d) => { const t = d.t.find((x) => x.k === k); if (t) f(t, d); }); const at = (id) => { const f = fileOf(id); if (!f) throw new Stop(400, 'id'); return (todo[f] = todo[f] || []); };
   for (const op of ops) {
     const fn = op && op.fn, a = Array.isArray(op && op.args) ? op.args : [];
     if (fn === 'updateOrder' && obj(a[1])) at(a[0]).push((d, move) => { const o = d.list.find((x) => x.id === a[0]); if (!o) return; const p = {}; for (const k of ['status', 'ship', 'total', 'track', 'paid']) if (k in a[1]) p[k] = a[1][k]; move(o, p); });
     else if (fn === 'removeOrders' && Array.isArray(a[0])) for (const id of a[0]) at(id).push((d) => { d.list = d.list.filter((x) => x.id !== id); });
     else if (fn === 'importOrder' && obj(a[0])) at(a[0].id).push((d, move) => { if (d.list.some((x) => x.id === a[0].id)) return; d.list.unshift(a[0]); move(a[0], null); });
+    else if (fn === 'chatReply' && typeof a[1] === 'string' && a[1].trim()) talk(a[0], (t, d) => { if (a[2] && t.m.some((x) => x.at === a[2])) return; t.m = [...t.m, { w: 's', t: a[1].trim().slice(0, 1000), at: a[2] || new Date().toISOString() }].slice(-100); t.at = t.m.at(-1).at; t.wait = 0; d.t = [t, ...d.t.filter((x) => x !== t)]; });
+    else if (fn === 'chatRemove') talk(a[0], (t, d) => { d.t = d.t.filter((x) => x !== t); });
     else if (Object.hasOwn(SHOP, fn)) {
       if (fn === 'importAll') { // ข้อมูลสำรอง: คำสั่งซื้อแยกลงแฟ้มตามเดือน ที่เหลือเป็นข้อมูลร้าน
         let o; try { o = JSON.parse(a[0]); } catch { throw new Stop(400, 'ops'); } if (!obj(o)) throw new Stop(400, 'ops');
@@ -51,6 +53,7 @@ async function run(ops) {
     let moves; const d = await update(f, (d) => { moves = []; d = d || { n: 0, list: [] }; for (const t of todo[f]) t(d, (o, patch) => { const dir = patch ? S.patchOrder(o, patch) : -1; if (dir) moves.push([plain(o), dir]); }); return d; });
     stock.push(...moves); out.orders[f] = d.list;
   }
+  if (chatOps.length) out.chat = ((await update('chat', (d) => { if (!d) return; for (const f of chatOps) f(d); return d; })) || { t: [] }).t;
   if (shopOps.length || stock.length) {
     let changed;
     out.shop = await update('shop', (d) => {

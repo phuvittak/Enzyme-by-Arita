@@ -414,9 +414,36 @@ window.Shop = (function () {
 
   // ---------- สอบถามร้าน ----------
   // ลูกค้าพิมพ์คำถามในเว็บ เห็นคำตอบที่เตรียมไว้ทันที หรือส่งข้อความเดียวกันเข้า LINE ของร้าน
-  // เว็บนี้ไม่มีเซิร์ฟเวอร์ จึงส่งเข้า LINE แทนลูกค้าไม่ได้ LINE จะเปิดพร้อมข้อความให้ลูกค้ากดส่งเอง ร้านเห็นชื่อผู้ส่งและตอบใน LINE ได้เลย
+  // ตอนเปิดจากไฟล์: ส่งเข้า LINE แทนลูกค้าไม่ได้ LINE จะเปิดพร้อมข้อความให้ลูกค้ากดส่งเอง ร้านเห็นชื่อผู้ส่งและตอบใน LINE ได้เลย
   var QUICK = ['ค่าจัดส่งเท่าไร', 'สั่งซื้ออย่างไร', 'ชำระเงินอย่างไร', 'กี่วันได้รับสินค้า'];
+  // เว็บจริง: ข้อความเข้าหลังบ้านของร้าน ร้านตอบแล้วลูกค้าเห็นในกล่องเดิม ถ้าร้านมี LINE เลือกทักทางนั้นได้ด้วย
+  function bubbles(m) { return m.map(function (x) { return '<li class="' + (x.w === 's' ? 'us' : 'me') + '"><p>' + esc(x.t).replace(/\n/g, '<br>') + '</p><small>' + (x.w === 's' ? 'ร้าน · ' : '') + U.dateTime(x.at) + '</small></li>'; }).join(''); }
+  function chatWeb(text) {
+    var b = S.brand(), d0 = S.get('draftOrder', {}), log = S.get('chatLog', []), stop = null, line = lineUrl(b), sig = '';
+    return U.dialog({ key: 'chat', cls: 'chatbox', title: 'สอบถามร้าน', onClose: function () { if (stop) stop(); window.App.chatDot(); },
+      body: '<ul class="talk" id="chat-log" aria-live="polite"></ul><label for="chat-q">ข้อความถึงร้าน</label><textarea id="chat-q" rows="3" maxlength="400" placeholder="พิมพ์คำถาม หรือเลือกจากด้านล่าง">' + esc(text || '') + '</textarea><div class="chips" id="chat-quick">' + QUICK.map(function (x) { return '<button type="button" class="chip" data-quick>' + x + '</button>'; }).join('') + '</div><div class="hits" id="chat-a" aria-live="polite"></div>' +
+        '<div class="grid2 who" id="chat-who">' + field('chat-name', 'ชื่อ (ไม่บังคับ)', '<input type="text" id="chat-name" maxlength="60" autocomplete="name" value="' + esc(d0.name || '') + '">') + field('chat-ph', 'เบอร์โทรศัพท์ (ไม่บังคับ)', '<input type="tel" id="chat-ph" maxlength="16" autocomplete="tel" inputmode="tel" value="' + esc(d0.phone || '') + '">') + '</div>',
+      foot: '<div class="sendw"><p class="err" id="chat-err" role="alert"></p><button type="button" class="btn wide" id="chat-send">ส่งถึงร้าน</button><p class="small" id="chat-hint"></p><p class="alt">' + [line ? '<a class="link" id="chat-go" href="' + esc(line) + '" target="_blank" rel="noopener">ทักทาง LINE</a>' : '', b.phone ? '<a class="link" href="tel:' + b.phone.replace(/[^\d+]/g, '') + '">โทร ' + esc(b.phone) + '</a>' : ''].join('') + '</p></div>',
+      init: function (d) {
+        var q = d.querySelector('#chat-q'), send = d.querySelector('#chat-send'), err = d.querySelector('#chat-err'), typed = false, timer;
+        function draw(m) {
+          log = m; var s = JSON.stringify(m), ul = d.querySelector('#chat-log'); if (s !== sig) { sig = s; ul.innerHTML = bubbles(m); if (m.length) ul.lastElementChild.scrollIntoView({ block: 'nearest' }); }
+          d.querySelector('#chat-who').hidden = m.length > 0; if (m.length) q.placeholder = 'พิมพ์ข้อความ'; if (m.length) S.set('chatSeen', m[m.length - 1].at);
+          d.querySelector('#chat-hint').textContent = !m.length ? 'ร้านตอบในกล่องนี้ หรือโทรกลับถ้าฝากเบอร์ไว้' : m[m.length - 1].w === 'c' ? 'ส่งถึงร้านแล้ว กลับมาเปิดกล่องนี้เพื่อดูคำตอบ' : '';
+        }
+        function answers() { var t = q.value.trim(); d.querySelector('#chat-quick').hidden = !!t || log.length > 0; d.querySelector('#chat-a').innerHTML = typed && t ? askResult(t, { quiet: true, max: 2 }) : ''; var g = d.querySelector('#chat-go'); if (g) g.href = lineUrl(b, t); }
+        q.addEventListener('input', function () { typed = true; clearTimeout(timer); timer = setTimeout(answers, 250); });
+        d.addEventListener('click', function (e) { var k = e.target.closest('[data-quick]'); if (k) { typed = true; q.value = k.textContent; answers(); } });
+        send.addEventListener('click', function () {
+          var t = q.value.trim(); if (!t) { q.focus(); return; } send.disabled = true; err.textContent = '';
+          Net.say({ text: t, name: d.querySelector('#chat-name').value.trim(), phone: d.querySelector('#chat-ph').value.trim() }).then(function (m) { send.disabled = false; q.value = ''; typed = false; draw(m); answers(); }, function (x) { send.disabled = false; err.textContent = x.status === 429 ? 'ส่งหลายข้อความเกินไป กรุณารอสักครู่' : 'ส่งไม่สำเร็จ กรุณาลองอีกครั้ง' + (b.phone ? ' หรือโทรหาร้าน' : ''); });
+        });
+        draw(log); answers(); if (log.length) Net.hear().then(draw, function () {}); stop = Net.listen(draw);
+        if (window.matchMedia('(hover: hover) and (pointer: fine)').matches || text) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+      } });
+  }
   function chat(text) {
+    if (Net.on && !Net.down) return chatWeb(text);
     var b = S.brand(), has = !!lineUrl(b), fills = lineFills(b), tel = b.phone ? '<a class="btn ' + (has ? 'ghost sm' : 'wide') + '" href="tel:' + b.phone.replace(/[^\d+]/g, '') + '">' + icon('phone') + 'โทร ' + esc(b.phone) + '</a>' : '';
     var copyBtn = '<button type="button" class="btn ghost ' + (has ? 'sm' : 'wide') + '" data-chatcopy>' + icon('copy') + 'คัดลอกข้อความ</button>';
     var foot = !has ? '<div class="nol">' + tel + copyBtn + (b.draft ? '<p class="wait">รอข้อมูล: LINE ของร้าน <a href="#admin-line">วิธีเปิดบัญชีและใส่ไอดี</a></p>' : '') + '</div>'
@@ -465,5 +492,5 @@ window.Shop = (function () {
       (lineUrl(b) ? '<div class="on-pc lineqr">' + window.MEQR.svg(lineUrl(b), { fit: 200, border: 1, label: 'QR เปิด LINE ของร้าน' }) + '<p class="small">สแกนด้วยโทรศัพท์เพื่อเปิด LINE ของร้าน</p></div>' : '') + '</div></section>' };
   }
 
-  return { headline: headline, catTile: catTile, home: home, shop: shop, product: product, cart: cart, checkout: checkout, order: order, track: track, help: help, notFound: notFound, add: add, askResult: askResult, chat: chat, contacts: contacts, lineUrl: lineUrl, shipWords: shipWords, pic: pic, thumb: thumb, field: field, list: list, CAT: CAT, search: search, loadAddress: loadAddress };
+  return { headline: headline, catTile: catTile, home: home, shop: shop, product: product, cart: cart, checkout: checkout, order: order, track: track, help: help, notFound: notFound, add: add, askResult: askResult, chat: chat, bubbles: bubbles, contacts: contacts, lineUrl: lineUrl, shipWords: shipWords, pic: pic, thumb: thumb, field: field, list: list, CAT: CAT, search: search, loadAddress: loadAddress };
 })();

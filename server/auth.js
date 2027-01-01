@@ -2,6 +2,7 @@
 import { createDecipheriv, createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { read, update } from './db.js';
+import { authAt, markAuth } from './online.js';
 import { Stop } from './web.js';
 
 const DAYS = 30, sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -13,10 +14,14 @@ export const hashPass = (p) => { const salt = randomBytes(16).toString('hex'); r
 export const isPass = (p, x) => typeof p === 'string' && !!x && same(scryptSync(p.slice(0, 200), x.salt, 64), Buffer.from(x.hash, 'hex'));
 export function good(p) { if (typeof p !== 'string' || p.length < 8 || p.length > 200) throw new Stop(400, 'weak'); return p; }
 
-// จำค่าไว้สั้น ๆ ไม่ต้องอ่านที่เก็บทุกครั้ง ออกจากระบบทุกเครื่องจึงมีผลภายใน 1 นาที
+// จำค่าไว้สั้น ๆ ไม่ต้องอ่านที่เก็บทุกครั้ง อ่านใหม่ทันทีเมื่อบัญชีเปลี่ยน ถ้าแคชของ Vercel ใช้ไม่ได้จะมีผลภายใน 1 นาที
 let memo = null;
-export async function account(fresh, age = 60e3) { if (fresh || !memo || memo.at < Date.now() - age) memo = { at: Date.now(), a: await read('auth') }; return memo.a; }
-const keep = (a) => { memo = { at: Date.now(), a }; return a; };
+export async function account(fresh, age = 60e3) {
+  const mark = await authAt(); // อ่านเครื่องหมายก่อนข้อมูล ถ้ามีคนเขียนแทรก รอบหน้าจะอ่านใหม่เอง
+  if (fresh || !memo || memo.at < Date.now() - age || memo.mark !== mark) memo = { at: Date.now(), mark, a: await read('auth') };
+  return memo.a;
+}
+const keep = async (a) => { memo = { at: Date.now(), mark: await markAuth(), a }; return a; };
 
 const sign = (a, exp) => createHmac('sha256', a.secret).update('admin.' + exp).digest('base64url');
 export const cookie = (a) => { const exp = Date.now() + DAYS * 864e5; return `ez=${exp}.${sign(a, exp)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict`; };
@@ -25,7 +30,7 @@ export const noCookie = 'ez=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Stri
 export const CAN = ['orders', 'buy', 'chat', 'products', 'customers', 'settings'];
 const signStaff = (a, x) => createHmac('sha256', a.secret).update('staff.' + x).digest('base64url');
 export const staffCookie = (a, s) => { const x = `${Date.now() + DAYS * 864e5}.${s.id}.${s.v}`; return `ez=${x}.${signStaff(a, x)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict`; };
-export const showStaff = (a) => ((a && a.staff) || []).map(({ id, name, user, can, at }) => ({ id, name, user, can, at }));
+export const showStaff = (a) => ((a && a.staff) || []).map(({ id, name, user, gmail, can, at }) => ({ id, name, user: user || '', gmail: gmail || '', can, at }));
 export async function inside(req, age) {
   const t = /(?:^|;\s*)ez=((\d{13})\.(\w{12})\.(\d+))\.([\w-]{43})(?:;|$)/.exec(req.headers.get('cookie') || '');
   if (t) {
@@ -59,23 +64,30 @@ export async function taken(name) { const n = nameOf(name); return FIRST.test(n)
 export async function works(name) { return known(await account(true), nameOf(name)); }
 export async function rename(name, free) {
   const n = nameOf(name); if (!/^[\p{L}\p{M}\p{N}._-]{3,30}$/u.test(n) || /^[\d._-]+$/.test(n)) throw new Stop(400, 'user'); if (!(await free(n))) throw new Stop(409, 'user-used'); let a;
-  await update('auth', (x) => { if ((x.staff || []).some((s) => s.user === n)) throw new Stop(409, 'user-used'); return (a = { ...x, user: n }); }); keep(a); return n;
+  await update('auth', (x) => { if ((x.staff || []).some((s) => s.user === n)) throw new Stop(409, 'user-used'); return (a = { ...x, user: n }); }); await keep(a); return n;
 }
 // เจ้าของไม่ต้องใส่ชื่อ ทีมงานใส่ชื่อผู้ใช้ คืนคุกกี้ของคนนั้น
 export async function login(pass, name) {
   const a = await account(true), n = nameOf(name); if (!n || isOwner(a, n)) { if (!a || !isPass(pass, a.pass)) throw new Stop(403, 'pass'); return cookie(a); }
-  const s = a && (a.staff || []).find((x) => x.user === n), ok = isPass(pass, s ? s.pass : NOBODY); if (!s || !ok) throw new Stop(403, 'pass'); return staffCookie(a, s);
+  const s = a && (a.staff || []).find((x) => x.user === n), ok = isPass(pass, (s && s.pass) || NOBODY); if (!s || !s.pass || !ok) throw new Stop(403, 'pass'); return staffCookie(a, s);
 }
+// Gmail ไม่สนจุดและส่วนหลังเครื่องหมายบวก a.b+x@gmail.com คือกล่องเดียวกับ ab@gmail.com รับเฉพาะ Gmail เพราะ Google เป็นผู้ยืนยันเจ้าของได้เอง
+const gmailKey = (x) => { const m = /^([a-z0-9][a-z0-9._+-]{0,63})@(?:gmail|googlemail)\.com$/.exec(String(x || '').trim().toLowerCase()); return m ? m[1].split('+')[0].replace(/\./g, '') + '@gmail.com' : ''; };
+// email มาจากใบยืนยันของ Google ที่ตรวจลายเซ็นแล้วเท่านั้น ห้ามเรียกด้วยอีเมลที่ลูกค้าพิมพ์
+export async function staffByGoogle(email) { const k = gmailKey(email); if (!k) return null; const a = await account(true), s = a && (a.staff || []).find((x) => x.gmail && gmailKey(x.gmail) === k); return s ? { name: s.name, cookie: staffCookie(a, s) } : null; }
 export async function saveStaff(b) {
+  const gmail = String(b.gmail || '').trim().toLowerCase(), gk = gmailKey(gmail); if (gmail && !gk) throw new Stop(400, 'gmail');
   const name = String(b.name || '').trim().slice(0, 60), user = nameOf(b.user), can = CAN.filter((c) => Array.isArray(b.can) && b.can.includes(c)), pass = b.password ? hashPass(good(b.password)) : null; let a;
-  if (!name) throw new Stop(400, 'name'); if (!/^[a-z0-9._-]{3,30}$/.test(user) || user === 'admin') throw new Stop(400, 'user'); if (!can.length) throw new Stop(400, 'can');
+  if (!name) throw new Stop(400, 'name'); if ((user || !gmail) && (!/^[a-z0-9._-]{3,30}$/.test(user) || user === 'admin')) throw new Stop(400, 'user'); if (!can.length) throw new Stop(400, 'can');
   await update('auth', (x) => {
-    const list = [...((x && x.staff) || [])], i = list.findIndex((s) => s.id === b.id); if ((x && x.user === user) || list.some((s, n) => n !== i && s.user === user)) throw new Stop(409, 'user-used');
-    if (i < 0) { if (!pass) throw new Stop(400, 'weak'); if (list.length >= 20) throw new Stop(409, 'many'); list.push({ id: randomBytes(6).toString('hex'), v: 1, name, user, pass, can, at: new Date().toISOString() }); }
-    else list[i] = { ...list[i], name, user, can, ...(pass ? { pass, v: list[i].v + 1 } : {}) };
+    const list = [...((x && x.staff) || [])], i = list.findIndex((s) => s.id === b.id); if (user && ((x && x.user === user) || list.some((s, n) => n !== i && s.user === user))) throw new Stop(409, 'user-used');
+    if (gmail && list.some((s, n) => n !== i && s.gmail && gmailKey(s.gmail) === gk)) throw new Stop(409, 'gmail-used');
+    const was = list[i], key = !user ? null : pass || (was && was.pass); if (user && !key) throw new Stop(400, 'weak'); // มีชื่อผู้ใช้ต้องมีรหัสผ่าน ใช้ Gmail อย่างเดียวไม่ต้องมี
+    if (i < 0) { if (list.length >= 20) throw new Stop(409, 'many'); list.push({ id: randomBytes(6).toString('hex'), v: 1, name, user, gmail, pass: key, can, at: new Date().toISOString() }); }
+    else list[i] = { ...was, name, user, gmail, can, pass: key, v: was.v + (pass || (was.pass && !key) || gmailKey(was.gmail) !== gk ? 1 : 0) }; // เปลี่ยนรหัสหรือ Gmail แล้ว เครื่องเดิมต้องเข้าใหม่
     return (a = { ...x, staff: list });
-  }); return showStaff(keep(a));
+  }); return showStaff(await keep(a));
 }
-export async function removeStaff(id) { let a; await update('auth', (x) => (a = { ...x, staff: (x.staff || []).filter((s) => s.id !== id) })); return showStaff(keep(a)); }
+export async function removeStaff(id) { let a; await update('auth', (x) => (a = { ...x, staff: (x.staff || []).filter((s) => s.id !== id) })); return showStaff(await keep(a)); }
 export async function change(old, pass) { good(pass); let a; await update('auth', (x) => { if (!x || !isPass(old, x.pass)) throw new Stop(403, 'pass'); return (a = { ...x, secret: key(), pass: hashPass(pass) }); }); return keep(a); }
 export async function everyoneOut() { let a; await update('auth', (x) => (a = { ...x, secret: key() })); return keep(a); }

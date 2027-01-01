@@ -85,7 +85,7 @@ window.Member = (function () {
   }
   function withGoogle(root) {
     var err = root.querySelector('#m-err');
-    wireGoogle(root, function (c) { err.textContent = ''; ask({ op: 'google', credential: c }).then(function (r) { if (r.need) { ticket = { c: c, need: r.need }; window.App.go('register'); if (location.hash === '#register') window.App.refresh(); } else welcome(r, 'เข้าสู่ระบบแล้ว'); }, function (e) { err.textContent = why(e); }); });
+    wireGoogle(root, function (c) { err.textContent = ''; ask({ op: 'google', credential: c }).then(function (r) { if (r.office) { if (r.me) keep(r.me); S.set('owner', true); location.hash = '#admin'; return; } if (r.need) { ticket = { c: c, need: r.need }; window.App.go('register'); if (location.hash === '#register') window.App.refresh(); } else welcome(r, 'เข้าสู่ระบบแล้ว'); }, function (e) { err.textContent = why(e); }); });
   }
 
   // ---------- ฟอร์ม ----------

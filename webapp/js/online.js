@@ -149,7 +149,7 @@ window.Net = (function () {
   function form(kind) {
     var fresh = kind === 'setup';
     return '<form class="box stack" id="gate" novalidate>' + (team && !fresh ? '<div class="f"><label for="g-user">ชื่อผู้ใช้</label><input type="text" id="g-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"><span class="hint">เจ้าของร้านเว้นว่างไว้ได้</span></div>' : '<input type="text" name="username" autocomplete="username" value="admin" hidden>') + (fresh ? pass('g-new', 'รหัสผ่านใหม่', 'new-password', 'อย่างน้อย 8 ตัว และไม่ซ้ำกับที่ใช้ที่อื่น') + pass('g-two', 'รหัสผ่านใหม่อีกครั้ง', 'new-password') : pass('g-pass', 'รหัสผ่าน', 'current-password')) +
-      '<label class="ck"><input type="checkbox" id="g-see"><span>แสดงรหัสผ่าน</span></label><p class="err" id="g-err" role="alert"></p><button class="btn wide">' + (fresh ? 'ตั้งรหัสผ่านและเข้าหลังบ้าน' : 'เข้าสู่ระบบ') + '</button></form>';
+      '<label class="ck"><input type="checkbox" id="g-see"><span>แสดงรหัสผ่าน</span></label><p class="err" id="g-err" role="alert"></p><button class="btn wide">' + (fresh ? 'ตั้งรหัสผ่านและเข้าหลังบ้าน' : 'เข้าสู่ระบบ') + '</button>' + (team && !fresh && S.brand().google ? '<p class="alt small"><a href="#login">ทีมงานที่ใช้ Gmail เข้าที่นี่</a></p>' : '') + '</form>';
   }
   function wireForm(root, kind, done) {
     var f = root.querySelector('#gate'), err = root.querySelector('#g-err'), b = f.querySelector('button'), v = function (id) { return root.querySelector(id).value; };

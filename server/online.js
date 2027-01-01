@@ -15,4 +15,8 @@ export async function seen() { const now = Date.now(); return { now, on: Object.
 // เวลาที่ข้อมูลสมาชิกเปลี่ยนล่าสุด หลังบ้านเทียบกับเวลาที่โหลด ถ้าเก่ากว่าจึงค่อยอ่านข้อมูลใหม่
 const CHANGED = 'eba-members-1';
 export async function touch() { try { await getCache().set(CHANGED, Date.now(), { ttl: 7 * 86400 }); } catch (e) { console.error('touch', e.message); } }
+// เวลาที่บัญชีหลังบ้านเปลี่ยนล่าสุด เซิร์ฟเวอร์ทุกตัวเทียบกับชุดที่จำไว้ ลบคนหรือเปลี่ยนสิทธิ์จึงมีผลทันที
+const AUTH = 'eba-auth-1';
+export async function markAuth() { const t = Date.now() + Math.random(); try { await getCache().set(AUTH, t, { ttl: 86400 }); return t; } catch (e) { console.error('auth', e.message); return 0; } }
+export async function authAt() { try { return +(await getCache().get(AUTH)) || 0; } catch { return 0; } }
 export async function changedAt() { return +(await getCache().get(CHANGED)) || 0; }

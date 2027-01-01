@@ -110,9 +110,9 @@ export default post(async (b, req) => {
   if (!me.owner) throw new Stop(403, 'can');
   switch (b.op) {
     case 'staff': return json({ staff: showStaff(await account(true)) });
-    case 'staffSave': limit('staff ' + ip, 30, 15); return json({ staff: await saveStaff(b) });
+    case 'staffSave': limit('staff ' + ip, 30, 15); { const staff = await saveStaff(b); await purge('tick'); return json({ staff }); }
     case 'rename': limit('staff ' + ip, 30, 15); return json({ user: await rename(b.user, async (n) => !((await M.all()) || { list: [] }).list.some((m) => m.user === n)) });
-    case 'staffRemove': return json({ staff: await removeStaff(b.id) });
+    case 'staffRemove': { const staff = await removeStaff(b.id); await purge('tick'); return json({ staff }); } // หน้าที่คนนั้นเปิดค้างอยู่ออกเองในรอบถามถัดไป
     case 'password': limit('password ' + ip, 8, 15); return enter(await change(b.old, b.password));
     case 'mail': return json(await state());
     case 'mailSave': limit('mailsave ' + ip, 8, 15); return json(await saveBox(open(await read('shop')).S.brand().name, b));

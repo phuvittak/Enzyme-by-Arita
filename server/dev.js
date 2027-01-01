@@ -25,7 +25,7 @@ createServer(async (req, res) => {
   if (hit && hit.until > Date.now()) return res.writeHead(hit.status, hit.head).end(hit.body);
   const parts = []; for await (const c of req) parts.push(c);
   const r = await api.fetch(new Request(to, { method: req.method, headers: req.headers, body: /GET|HEAD/.test(req.method) ? undefined : Buffer.concat(parts) }));
-  const body = Buffer.from(await r.arrayBuffer()), out = { ...head }; r.headers.forEach((v, k) => { out[k] = v; });
+  const body = Buffer.from(await r.arrayBuffer()), out = { ...head }; r.headers.forEach((v, k) => { out[k] = v; }); if (r.headers.getSetCookie().length) out['set-cookie'] = r.headers.getSetCookie();
   const age = /max-age=(\d+)/.exec(r.headers.get('vercel-cdn-cache-control') || ''); if (age && req.method === 'GET' && r.ok) cache.set(to, { status: r.status, head: out, body, tag: r.headers.get('vercel-cache-tag'), until: Date.now() + age[1] * 1000 });
   res.writeHead(r.status, out).end(body);
 }).listen(PORT, '127.0.0.1', () => console.log(`http://localhost:${PORT}`));

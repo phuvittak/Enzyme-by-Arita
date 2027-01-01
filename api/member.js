@@ -3,7 +3,7 @@ import { read, ready } from '../server/db.js';
 import { forCustomer, months, open } from '../server/logic.js';
 import { person } from '../server/google.js';
 import * as M from '../server/members.js';
-import { login, taken, works } from '../server/auth.js';
+import { login, staffByGoogle, taken, works } from '../server/auth.js';
 import { send, state } from '../server/mail.js';
 import { beat } from '../server/online.js';
 import { forget, ipOf, json, limit, post, Stop, text } from '../server/web.js';
@@ -39,7 +39,10 @@ export default post(async (b, req) => {
     case 'here': { limit('here ' + ip, 400, 15); limit('here', 3000, 15); const id = await M.hereId(req); return json({ ok: !!id, was: id ? await beat(id).catch(() => false) : false }); }
     case 'logout': return json({ ok: true }, 200, { 'Set-Cookie': M.noCookie });
     case 'google': {
-      limit('goog ' + ip, 20, 15); const g = await google(b), m = await M.byGoogle(g.sub); if (m) return enter(m);
+      limit('goog ' + ip, 20, 15); const g = await google(b), m = await M.byGoogle(g.sub);
+      // Gmail ตรงกับทีมงาน: เข้าหลังร้าน และถ้ามีบัญชีลูกค้าอยู่ก็เข้าให้ด้วย
+      const s = b.phone ? null : await staffByGoogle(g.email); if (s) { const r = json({ office: true, name: s.name, me: m ? M.show(m) : undefined }, 200, { 'Set-Cookie': s.cookie }); if (m) r.headers.append('Set-Cookie', M.cookie(m)); return r; }
+      if (m) return enter(m);
       if (!b.phone) return json({ need: { first: g.first, last: g.last, email: g.email } }); // สมัครครั้งแรก ถามเบอร์ก่อน
       return enter(await M.add({ title: b.title, first: b.first, last: b.last, phone: b.phone, email: g.email }, g));
     }

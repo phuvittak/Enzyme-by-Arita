@@ -124,7 +124,20 @@ test('Google: ใบปลอมไม่ผ่าน สมัครครั�
   await call('member', { op: 'register', first: 'ง', last: 'จ', phone: '0810000078', user: 'own78', email: 'own@example.com', password: 'pw-' + PASS }, { who: false });
   assert.equal((await go(jwt({ sub: '888', email: 'own@example.com' }), { first: 'ง', last: 'จ', phone: '0810000079' })).error, 'email-used');
   const shop = jar; jar = (await call('member', { op: 'login', name: 'own@example.com', password: 'pw-' + PASS }, { who: false })).cookie.split(';')[0]; assert.equal((await call('member', { op: 'link', credential: jwt() })).status, 409); assert.equal((await call('member', { op: 'link', credential: jwt({ sub: '888', email: 'own@example.com' }) })).me.google, 'own@example.com'); jar = shop;
-  assert.equal((await go(jwt({ sub: '888' }))).me.phone, '0810000078'); globalThis.fetch = real;
+  assert.equal((await go(jwt({ sub: '888' }))).me.phone, '0810000078');
+  // ทีมงานด้วย Gmail: เข้าได้เมื่อ Google ยืนยันอีเมลนั้นเท่านั้น
+  const t = { name: 'เมย์', gmail: 'May.Staff@gmail.com', can: ['orders'] }, G = (e, over) => jwt({ sub: 's1', email: e, ...over });
+  for (const [x, e] of [[{ gmail: 'may@example.com' }, 'gmail'], [{ gmail: '' }, 'user'], [{ can: [] }, 'can'], [{ user: 'may01' }, 'weak']]) assert.equal((await admin('staffSave', { ...t, ...x })).error, e);
+  const st = (await admin('staffSave', t)).staff.find((x) => x.name === 'เมย์'); assert.deepEqual([st.gmail, st.user], ['may.staff@gmail.com', '']); assert.equal((await admin('staffSave', { ...t, name: 'อีกคน', gmail: 'maystaff@gmail.com' })).error, 'gmail-used');
+  assert.ok((await go(G('may.staff@gmail.com', { email_verified: false }))).need); assert.ok((await go(G('other@gmail.com'))).need); assert.equal((await go(G('may.staff@gmail.com', {}), undefined)).office, true); assert.equal((await go(jwt({ sub: 's1', email: 'may.staff@gmail.com' }, evil))).status, 403);
+  await call('member', { op: 'register', first: 'ป', last: 'ล', phone: '0810000080', user: 'fake80', email: 'may.staff@gmail.com', password: 'pw-' + PASS }, { who: false }); const fake = await call('member', { op: 'login', name: 'may.staff@gmail.com', password: 'pw-' + PASS }, { who: false }); assert.ok(fake.me && !fake.office && !/ez=/.test(fake.cookie));
+  for (const p of ['', undefined, 'x']) assert.equal((await call('admin', { op: 'login', name: 'may.staff@gmail.com', password: p }, { who: false })).status, 403);
+  const own = jar; jar = ''; await call('member', { op: 'google', credential: G('maystaff@gmail.com') }); let d = await admin('load'), mine = jar; assert.deepEqual([d.me.owner, d.me.can, d.me.name], [false, ['orders'], 'เมย์']); assert.equal((await admin('staff')).status, 403);
+  jar = own; await admin('staffSave', { ...t, id: st.id, can: ['chat'] }); jar = mine; d = await admin('load'); assert.deepEqual(d.me.can, ['chat']);
+  jar = own; await admin('staffSave', { ...t, id: st.id, gmail: 'new@gmail.com' }); jar = mine; assert.equal((await admin('load')).status, 401); jar = own; assert.ok((await go(G('may.staff@gmail.com'))).need);
+  // มีบัญชีลูกค้าด้วย Google อยู่แล้ว เข้าได้ทั้งสองอย่าง และบัญชีลูกค้าไม่หายเมื่อเลิกเป็นทีมงาน
+  await admin('staffSave', { ...t, id: st.id, gmail: 'both@gmail.com' }); await go(jwt({ sub: 's2', email: 'both@gmail.com' }), { first: 'ส', last: 'ง', phone: '0810000081' }); const both = await go(jwt({ sub: 's2', email: 'both@gmail.com' })); assert.ok(both.office && both.me.phone === '0810000081' && /ez=.*em=/.test(both.cookie));
+  await admin('staffRemove', { id: st.id }); const after = await go(jwt({ sub: 's2', email: 'both@gmail.com' })); assert.ok(after.me && !after.office); globalThis.fetch = real;
 });
 test('ข้อความมีรูป: เก็บเป็นไฟล์ ไฟล์แปลกไม่รับ', async () => {
   const key = randomBytes(24).toString('base64url'), png = 'data:image/png;base64,' + Buffer.from('89504e470d0a1a0a01', 'hex').toString('base64'), r = await call('chat', { op: 'say', key, text: '', img: png }, { who: false });

@@ -4,6 +4,7 @@ import { forCustomer, months, open } from '../server/logic.js';
 import { person } from '../server/google.js';
 import * as M from '../server/members.js';
 import { login, taken, works } from '../server/auth.js';
+import { send, state } from '../server/mail.js';
 import { forget, ipOf, json, limit, post, Stop, text } from '../server/web.js';
 
 const enter = (m, keep) => json({ me: M.show(m) }, 200, { 'Set-Cookie': M.cookie(m, keep !== false) });
@@ -22,6 +23,16 @@ export default post(async (b, req) => {
   switch (b.op) {
     case 'register': limit('reg ' + ip, 8, 60); if (b.web) throw new Stop(400, 'name'); await mine(b); return enter(await M.add(b));
     case 'login': { const who = 'mem ' + text(b.name, 120).toLowerCase(); limit('mem', 300, 15); limit('mem ip ' + ip, 20, 15); limit(who, 10, 15); let m; try { m = await M.enter(b.name, b.password); } catch (e) { const r = await office(b, ip, e); forget(who); return r; } forget(who); return enter(m, b.keep); }
+    case 'canmail': limit('canmail ' + ip, 30, 10); return json({ on: !!(await state()).user });
+    case 'forgot': { // ตอบเหมือนกันทุกครั้ง คนอื่นจะได้ไม่รู้ว่าใครเป็นสมาชิก
+      if (!text(b.name, 120)) throw new Stop(400, 'name'); limit('forgot ' + ip, 5, 15); limit('forgot', 60, 60); if (!(await state()).user) throw new Stop(409, 'mail-off');
+      const r = await M.forgot(b.name); if (!r) return json({ ok: true });
+      try { limit('forgot ' + r.id, 3, 60); } catch { return json({ ok: true }); }
+      const shop = open(await read('shop')).S.brand().name, home = process.env.VERCEL_ENV === 'production' ? 'https://enzymebyarita.vercel.app' : req.headers.get('origin');
+      await send(shop, r.email, 'ตั้งรหัสผ่านใหม่ ' + shop, ['มีการขอตั้งรหัสผ่านใหม่สำหรับบัญชีที่ใช้อีเมลนี้ กดลิงก์ด้านล่างภายใน 30 นาที', 'ถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้'], home + '/#reset-' + r.token, 'ตั้งรหัสผ่านใหม่');
+      return json({ ok: true });
+    }
+    case 'reset': limit('reset ' + ip, 10, 15); return enter(await M.useReset(b.token, b.password));
     case 'logout': return json({ ok: true }, 200, { 'Set-Cookie': M.noCookie });
     case 'google': {
       limit('goog ' + ip, 20, 15); const g = await google(b), m = await M.byGoogle(g.sub); if (m) return enter(m);

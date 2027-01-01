@@ -76,6 +76,16 @@ export const putAddress = (id, a, key, top) => edit(id, (m) => {
 export const topAddress = (id, key) => edit(id, (m) => { const l = book(m), a = l.find((x) => x.id === key); if (!a) throw new Stop(404, 'address-gone'); keepBook(m, [a, ...l.filter((x) => x !== a)]); });
 export const dropAddress = (id, key) => edit(id, (m) => keepBook(m, book(m).filter((x) => x.id !== key)));
 export const password = (id, old, pass) => { good(pass); return edit(id, (m) => { if (m.pass && !isPass(old, m.pass)) throw new Stop(403, 'pass'); m.pass = hashPass(pass); m.v++; }); };
+// ลิงก์ตั้งรหัสใหม่: เซ็นชื่อไว้ ไม่ต้องเก็บ ใช้ได้ 30 นาที และครั้งเดียว เพราะเปลี่ยนรหัสแล้ว v เปลี่ยน
+const signReset = (m, x) => createHmac('sha256', secret).update(`reset.${x}.${m.v}.${m.email}`).digest('base64url');
+export async function forgot(name) {
+  const d = await all(), n = low(name, 120), p = phoneOf(name), m = d && d.list.find((x) => (n.includes('@') ? x.email === n : /^[\d\s+()-]+$/.test(n) ? x.phone === p : x.user === n)); if (!m || !m.email) return null;
+  const x = `${m.id}.${Date.now() + 30 * 60e3}`; return { id: m.id, email: m.email, token: `${x}.${signReset(m, x)}` };
+}
+export async function useReset(token, pass) {
+  const t = /^((\w{16})\.(\d{13}))\.([\w-]{43})$/.exec(text(token, 120)), pw = hashPass(good(pass)); if (!t || +t[3] < Date.now()) throw new Stop(403, 'reset-old'); await all();
+  let out; await update('members', (d) => { const m = d && d.list.find((x) => x.id === t[2]); if (!m || !same(t[4], signReset(m, t[1]))) throw new Stop(403, 'reset-old'); m.pass = pw; m.v++; out = m; return learn(d); }); return out;
+}
 // ร้านตั้งรหัสชั่วคราวให้ลูกค้าที่ลืม เครื่องที่เข้าค้างไว้ออกทั้งหมด
 export const reset = (id, pass) => { const pw = hashPass(good(pass)); return edit(id, (m) => { m.pass = pw; m.v++; }); };
 export const link = (id, g) => edit(id, (m, d) => { if (d.list.some((x) => x.id !== id && x.g === g.sub)) throw new Stop(409, 'google-used'); m.g = g.sub; m.ge = g.email; });

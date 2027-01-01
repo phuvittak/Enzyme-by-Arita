@@ -7,7 +7,7 @@ window.App = (function () {
 
   function hash() { try { return decodeURIComponent(location.hash.slice(1)); } catch (e) { return ''; } }
 
-  var PAGES = { cart: Shop.cart, checkout: Shop.checkout, cats: Shop.catPage, login: window.Member.login, register: window.Member.register, privacy: window.Member.privacy, track: Shop.track, help: Shop.help, contact: Shop.help };
+  var PAGES = { cart: Shop.cart, checkout: Shop.checkout, cats: Shop.catPage, login: window.Member.login, register: window.Member.register, forgot: window.Member.forgot, privacy: window.Member.privacy, track: Shop.track, help: Shop.help, contact: Shop.help };
   // เว็บจริงต้องเข้าสู่ระบบก่อน หน้าเข้าสู่ระบบใช้โครงเดียวกับหน้าร้าน
   function locked(h) { return Net.on && !S.inside() && /^admin(-|$)/.test(h); }
   function view(h) {
@@ -16,6 +16,7 @@ window.App = (function () {
     if (h === 'shop' || h.indexOf('shop-') === 0) return Shop.shop(h.slice(5));
     if (h.indexOf('p-') === 0) return Shop.product(h.slice(2));
     if (h.indexOf('order-') === 0) return Shop.order(h.slice(6));
+    if (h.indexOf('reset-') === 0) return window.Member.reset(h.slice(6));
     if (/^account(-|$)/.test(h)) return window.Account.page(h.slice(8));
     return (Object.prototype.hasOwnProperty.call(PAGES, h) ? PAGES[h] : Shop.notFound)();
   }

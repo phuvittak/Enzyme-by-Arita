@@ -186,3 +186,20 @@ test('ชื่อเจ้าของร้าน: เปลี่ยนได
   const p = await sign('pee912', 'staff-' + PASS); assert.equal(p.office, true); assert.match(p.cookie, /^ez=/); assert.equal((await sign('pee912', 'wrongwrong')).status, 403); assert.equal((await sign('เจ้าของร้าน', PASS)).status, 403);
   let last; for (let i = 0; i < 9; i++) last = await sign('arita-shop', 'เดารหัส' + i); assert.equal(last.status, 429);
 });
+
+test('ลืมรหัสผ่าน: ส่งลิงก์ทางอีเมล ใช้ได้ครั้งเดียว ไม่บอกว่าใครเป็นสมาชิก', async () => {
+  const { existsSync, readFileSync } = await import('node:fs'), box = join(dir, 'outbox'), sent = () => (existsSync(box) ? readFileSync(box, 'utf8').trim().split('\n').map((x) => JSON.parse(x)) : []);
+  const m = (b) => call('member', b, { who: false }), P = 'first-' + PASS, N = 'again-' + PASS;
+  assert.equal((await m({ op: 'register', title: 'นาย', first: 'ลืม', last: 'รหัส', phone: '0810000555', user: 'luem55', email: 'luem@example.com', password: P })).status, 200);
+  assert.equal((await m({ op: 'canmail' })).on, false); assert.equal((await m({ op: 'forgot', name: 'luem55' })).error, 'mail-off');
+  assert.equal((await call('admin', { op: 'mailSave', user: 'shop@example.com', password: 'abcd' }, { who: false })).status, 401);
+  assert.equal((await admin('mailSave', { user: 'shop@example.com', password: 'short' })).error, 'mail-pass'); assert.equal((await admin('mailSave', { user: 'shop@example.com', password: 'xxxx xxxx xxxx xxxx' })).error, 'mail-auth'); assert.equal((await admin('mail')).user, '');
+  const s = await admin('mailSave', { user: 'shop@example.com', password: 'abcd efgh ijkl mnop' }); assert.equal(s.user, 'shop@example.com'); assert.ok(!JSON.stringify([s, await admin('mail'), await admin('load')]).includes('abcdefgh')); assert.equal(sent().length, 1);
+  assert.equal((await m({ op: 'canmail' })).on, true); const no = await m({ op: 'forgot', name: 'nobody@example.com' }), yes = await m({ op: 'forgot', name: '081-000-0555' }); assert.deepEqual([no.status, no.ok], [yes.status, yes.ok]); assert.equal(sent().length, 2);
+  const mail = sent()[1]; assert.equal(mail.to, 'luem@example.com'); const t = /#reset-([\w.-]+)/.exec(mail.text)[1];
+  assert.equal((await m({ op: 'reset', token: t.slice(0, -2) + 'AA', password: N })).error, 'reset-old'); assert.equal((await m({ op: 'reset', token: t, password: 'สั้น' })).error, 'weak');
+  const old = t.split('.'); old[1] = String(+old[1] + 1); assert.equal((await m({ op: 'reset', token: old.join('.'), password: N })).error, 'reset-old');
+  const r = await m({ op: 'reset', token: t, password: N }); assert.equal(r.status, 200); assert.match(r.cookie, /^em=/); assert.equal((await m({ op: 'reset', token: t, password: P })).error, 'reset-old');
+  assert.equal((await m({ op: 'login', name: 'luem55', password: P })).status, 403); assert.equal((await m({ op: 'login', name: 'luem55', password: N })).status, 200);
+  for (let i = 0; i < 4; i++) assert.equal((await m({ op: 'forgot', name: 'luem55' })).status, 200); assert.equal(sent().length, 4, 'บัญชีเดียวได้ไม่เกินสามฉบับต่อชั่วโมง');
+});

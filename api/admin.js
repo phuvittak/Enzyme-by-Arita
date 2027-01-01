@@ -4,6 +4,7 @@ import { keepImage } from '../server/images.js';
 import * as M from '../server/members.js';
 import { fileOf, months, open, plain, publicShop } from '../server/logic.js';
 import { account, canSetup, change, cookie, everyoneOut, inside, login, noCookie, notes, ownerName, removeStaff, rename, saveStaff, setup, showStaff } from '../server/auth.js';
+import { dropBox, saveBox, state } from '../server/mail.js';
 import { forget, ipOf, json, limit, post, purge, Stop } from '../server/web.js';
 
 const SHOP = { saveBrand: 1, saveProduct: 1, resetProduct: 1, saveCosts: 1, undoMigrate: 1, keepNew: 1, setAskDone: 1, clearAsked: 1, importAll: 1, saveReplies: 1 };
@@ -106,6 +107,9 @@ export default post(async (b, req) => {
     case 'rename': limit('staff ' + ip, 30, 15); return json({ user: await rename(b.user, async (n) => !((await M.all()) || { list: [] }).list.some((m) => m.user === n)) });
     case 'staffRemove': return json({ staff: await removeStaff(b.id) });
     case 'password': limit('password ' + ip, 8, 15); return enter(await change(b.old, b.password));
+    case 'mail': return json(await state());
+    case 'mailSave': limit('mailsave ' + ip, 8, 15); return json(await saveBox(open(await read('shop')).S.brand().name, b));
+    case 'mailDrop': return json(await dropBox());
     case 'logoutAll': return enter(await everyoneOut());
   }
   throw new Stop(400, 'op');

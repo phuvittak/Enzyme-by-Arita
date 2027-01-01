@@ -30,6 +30,7 @@ window.Member = (function () {
   var WHY = { pass: 'ชื่อหรือรหัสผ่านไม่ถูกต้อง', slow: 'ลองหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่', weak: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัว', name: 'กรุณากรอกชื่อและนามสกุล', phone: 'กรุณากรอกเบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0',
     user: 'ชื่อผู้ใช้ต้องมี 3–30 ตัว เว้นวรรคไม่ได้ และต้องมีตัวอักษรอย่างน้อยหนึ่งตัว', email: 'อีเมลไม่ถูกต้อง', 'phone-used': 'เบอร์นี้สมัครไว้แล้ว เข้าสู่ระบบได้เลย', 'user-used': 'ชื่อผู้ใช้นี้มีคนใช้แล้ว', 'email-used': 'อีเมลนี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่าน แล้วเชื่อม Google ในหน้าเปลี่ยนรหัสผ่าน',
     'google-used': 'บัญชี Google นี้ผูกกับสมาชิกคนอื่นแล้ว', google: 'Google ยืนยันตัวไม่สำเร็จ กรุณาลองอีกครั้ง',
+    'reset-old': 'ลิงก์นี้หมดอายุหรือใช้ไปแล้ว กรุณาขอลิงก์ใหม่', 'mail-fail': 'ส่งอีเมลไม่สำเร็จ กรุณาลองอีกครั้ง หรือแจ้งร้านทางแชท', 'mail-off': 'ร้านยังไม่ได้เปิดส่งอีเมล กรุณาแจ้งร้านทางแชท',
     address: 'กรุณากรอกที่อยู่ให้ครบ', 'address-full': 'เก็บที่อยู่ได้สูงสุด 10 ที่ กรุณาลบที่ไม่ใช้ก่อน', 'address-gone': 'ที่อยู่นี้ถูกลบไปแล้ว กรุณาโหลดหน้าใหม่' };
   function why(e) { return WHY[e.message] || 'ติดต่อร้านผ่านเว็บไม่ได้ กรุณาลองอีกครั้ง'; }
   function demo(b) {
@@ -136,7 +137,7 @@ window.Member = (function () {
 
   function login() {
     if (me()) return window.Account.page('');
-    return { title: 'เข้าสู่ระบบ', html: page('เข้าสู่ระบบ', 'ดูคำสั่งซื้อได้จากทุกเครื่อง และไม่ต้องกรอกที่อยู่ซ้ำ', form(f('lg-name', 'เบอร์โทรศัพท์ อีเมล หรือชื่อผู้ใช้', 'text', live ? '' : '081-234-5678', 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120"') + pass('lg-pass', 'รหัสผ่าน', 'current-password', '', '<button type="button" class="link" data-chat="ลืมรหัสผ่าน ขอตั้งรหัสใหม่">ลืมรหัสผ่าน?</button>'), 'เข้าสู่ระบบ', '', live ? '<label class="ck"><input type="checkbox" id="lg-keep" checked><span>จดจำการเข้าสู่ระบบ</span></label>' : '') + googleBox() + '<p class="alt newm">ยังไม่มีบัญชี <a class="link" href="#register">สมัครสมาชิก</a></p>' + (live ? '<p class="alt">เจ้าของร้านและพนักงาน <a class="link" href="#admin">เข้าระบบหลังร้าน</a></p>' : '')),
+    return { title: 'เข้าสู่ระบบ', html: page('เข้าสู่ระบบ', 'ดูคำสั่งซื้อได้จากทุกเครื่อง และไม่ต้องกรอกที่อยู่ซ้ำ', form(f('lg-name', 'เบอร์โทรศัพท์ อีเมล หรือชื่อผู้ใช้', 'text', live ? '' : '081-234-5678', 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120"') + pass('lg-pass', 'รหัสผ่าน', 'current-password', '', '<a class="link" href="#forgot">ลืมรหัสผ่าน?</a>'), 'เข้าสู่ระบบ', '', live ? '<label class="ck"><input type="checkbox" id="lg-keep" checked><span>จดจำการเข้าสู่ระบบ</span></label>' : '') + googleBox() + '<p class="alt newm">ยังไม่มีบัญชี <a class="link" href="#register">สมัครสมาชิก</a></p>' + (live ? '<p class="alt">เจ้าของร้านและพนักงาน <a class="link" href="#admin">เข้าระบบหลังร้าน</a></p>' : '')),
       after: function (root) { withGoogle(root); wire(root.querySelector('form'), function (v) { return live && (!v('lg-name') || !v('lg-pass')) ? 'กรุณากรอกให้ครบทั้งสองช่อง' : { op: 'login', name: v('lg-name'), password: root.querySelector('#lg-pass').value, keep: !live || root.querySelector('#lg-keep').checked }; }, function (r) { if (r.office) { S.set('owner', true); location.hash = '#admin'; return; } welcome(r, 'เข้าสู่ระบบแล้ว', live && !root.querySelector('#lg-keep').checked); }); } };
   }
   function register() {
@@ -146,6 +147,22 @@ window.Member = (function () {
     return { title: 'สมัครสมาชิก', html: page('สมัครสมาชิก', 'กรอกข้อมูล แล้วตั้งชื่อผู้ใช้และรหัสผ่านเอง', form(names('rg-', m) + extra('rg-', m) + pass('rg-pass', 'ตั้งรหัสผ่าน', 'new-password', 'อย่างน้อย 8 ตัว'), 'สมัครสมาชิก') + googleBox() + '<p class="alt">มีบัญชีแล้ว <a class="link" href="#login">เข้าสู่ระบบ</a></p>' + NOTE),
       after: function (root) { withGoogle(root); wire(root.querySelector('form'), function (v) { var p = root.querySelector('#rg-pass').value; return check(v, 'rg-') || (live && !v('rg-email') ? 'กรุณากรอกอีเมล' : live && !v('rg-user') ? 'กรุณาตั้งชื่อผู้ใช้' : live && p.length < 8 ? WHY.weak : { op: 'register', title: v('rg-title'), first: v('rg-first'), last: v('rg-last'), phone: v('rg-phone'), user: v('rg-user'), email: v('rg-email'), password: p }); }, joined); } };
   }
+  // ลืมรหัสผ่าน: เว็บส่งลิงก์ไปที่อีเมลของบัญชี ถ้าร้านยังไม่ตั้งอีเมลให้แจ้งทางแชทแทน
+  var CHAT = '<button type="button" class="link" data-chat="ลืมรหัสผ่าน ขอตั้งรหัสใหม่">แจ้งร้านทางแชท</button>', code = '';
+  function forgot() {
+    return { title: 'ลืมรหัสผ่าน', html: page('ลืมรหัสผ่าน', 'เว็บจะส่งลิงก์ตั้งรหัสใหม่ไปที่อีเมลที่ใช้สมัคร', '<div id="fg">' + form(f('fg-name', 'เบอร์โทรศัพท์ อีเมล หรือชื่อผู้ใช้', 'text', '', 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120"'), 'ส่งลิงก์ทางอีเมล') + '<p class="alt">เข้าอีเมลนั้นไม่ได้ ' + CHAT + '</p></div><p class="alt" style="text-align:center"><a class="link" href="#login">กลับไปเข้าสู่ระบบ</a></p>'),
+      after: function (root) {
+        var box = root.querySelector('#fg');
+        function off() { box.innerHTML = '<div class="box2"><p>ตอนนี้เว็บยังส่งอีเมลเองไม่ได้ แจ้งร้านแล้วร้านจะตั้งรหัสชั่วคราวให้</p><button type="button" class="btn wide" data-chat="ลืมรหัสผ่าน ขอตั้งรหัสใหม่">แจ้งร้านทางแชท</button></div>'; }
+        if (live) Net.member({ op: 'canmail' }).then(function (r) { if (!r.on) off(); }, function () {});
+        wire(box.querySelector('form'), function (v) { return v('fg-name') ? { op: 'forgot', name: v('fg-name') } : 'กรุณากรอกเบอร์โทรศัพท์ อีเมล หรือชื่อผู้ใช้'; }, function () { box.innerHTML = '<div class="box2" role="status"><h2>ตรวจอีเมลของคุณ</h2><p>ถ้ามีบัญชีที่ตรงกับที่กรอก ลิงก์ตั้งรหัสใหม่จะถึงภายในไม่กี่นาที ใช้ได้ 30 นาที</p><p>หาไม่เจอ ให้ดูในจดหมายขยะ หรือ ' + CHAT + '</p></div>'; });
+      } };
+  }
+  function reset(t) {
+    if (t) { code = t; history.replaceState(null, '', '#reset-'); } if (!code) return forgot();
+    return { title: 'ตั้งรหัสผ่านใหม่', html: page('ตั้งรหัสผ่านใหม่', 'ตั้งแล้วเครื่องอื่นที่เข้าค้างไว้จะออกจากระบบ', form(pass('rs-new', 'รหัสผ่านใหม่', 'new-password', 'อย่างน้อย 8 ตัว') + pass('rs-two', 'รหัสผ่านใหม่อีกครั้ง', 'new-password'), 'บันทึกรหัสผ่าน') + '<p class="alt"><a class="link" href="#forgot">ขอลิงก์ใหม่</a></p>'),
+      after: function (root) { wire(root.querySelector('form'), function () { var n = root.querySelector('#rs-new').value; return n.length < 8 ? WHY.weak : n !== root.querySelector('#rs-two').value ? 'รหัสผ่านทั้งสองช่องไม่ตรงกัน' : { op: 'reset', token: code, password: n }; }, function (r) { code = ''; if (me() && me().user !== r.me.user) forget(); welcome(r, 'ตั้งรหัสผ่านใหม่แล้ว'); }); } };
+  }
   // ร้านเปิดให้เฉพาะสมาชิกสั่งซื้อ ของในตะกร้ายังอยู่ เข้าสู่ระบบแล้วกลับมาสั่งต่อได้
   function needed() { return { title: 'เข้าสู่ระบบก่อนสั่งซื้อ', html: page('เข้าสู่ระบบก่อนสั่งซื้อ', 'ร้านรับคำสั่งซื้อจากสมาชิก สินค้าในตะกร้ายังอยู่ครบ', '<div class="stack" style="margin-top:22px"><a class="btn wide" href="#login">เข้าสู่ระบบ</a><a class="btn ghost wide" href="#register">สมัครสมาชิก</a></div>') }; }
   var NOTE = '<p class="alt small muted">ร้านใช้ข้อมูลนี้เพื่อจัดส่งและติดต่อเรื่องคำสั่งซื้อ <a href="#privacy">ความเป็นส่วนตัว</a></p>';
@@ -153,13 +170,13 @@ window.Member = (function () {
     var b = S.brand();
     return { title: 'ความเป็นส่วนตัว', html: '<section class="wrap band"><div class="sgc" style="max-width:680px"><h1 tabindex="-1">ความเป็นส่วนตัว</h1>' + [
       ['ข้อมูลที่ร้านเก็บ', 'คำนำหน้า ชื่อ นามสกุล เบอร์โทรศัพท์ ที่อยู่จัดส่ง รายการสั่งซื้อ และข้อความหรือรูปที่ส่งในแชท สมาชิกมีอีเมลและชื่อผู้ใช้ และใส่รูปโปรไฟล์ได้ รหัสผ่านเก็บแบบเข้ารหัส ร้านเปิดดูไม่ได้'],
-      ['ใช้ทำอะไร', 'ใช้จัดส่งสินค้า ตอบคำถาม และติดต่อเรื่องคำสั่งซื้อ ร้านไม่ขายข้อมูลให้ผู้อื่น และส่งชื่อ เบอร์ ที่อยู่ให้บริษัทขนส่งเท่าที่จำเป็น'],
+      ['ใช้ทำอะไร', 'ใช้จัดส่งสินค้า ตอบคำถาม และติดต่อเรื่องคำสั่งซื้อ อีเมลใช้ส่งลิงก์ตั้งรหัสผ่านใหม่ ร้านไม่ขายข้อมูลให้ผู้อื่น และส่งชื่อ เบอร์ ที่อยู่ให้บริษัทขนส่งเท่าที่จำเป็น'],
       ['เข้าสู่ระบบด้วย Google', 'ร้านได้รับเฉพาะชื่อและอีเมลจาก Google ไม่เห็นรหัสผ่านและไม่เข้าถึงข้อมูลอื่นในบัญชี'],
       ['ขอดูหรือลบข้อมูล', 'ลบบัญชีได้เองที่หน้าบัญชีของฉัน ส่วนคำสั่งซื้อและแชท แจ้งร้านให้ลบได้' + (b.phone ? ' ทางแชทหรือโทร ' + b.phone : ' ทางแชท')]
     ].map(function (x) { return '<h2 style="font-size:23px;margin:26px 0 4px">' + x[0] + '</h2><p>' + U.th(x[1]) + '</p>'; }).join('') + '</div></section>' };
   }
   // เข้าแบบไม่จดจำ: คุกกี้หายเมื่อปิดเบราว์เซอร์ เปิดเว็บใหม่จึงถามเซิร์ฟเวอร์ก่อน ถ้าหมดแล้วให้ลบข้อมูลในเครื่องด้วย
   if (live && me() && S.get('once', false)) Net.member({ op: 'me' }).catch(function (e) { if (e.status === 401) { forget(); if (/^#(account|checkout|cart|track|order)/.test(location.hash)) window.App.refresh(); } });
-  return { needed: needed, expired: function () { S.drop('member'); window.App.brandChanged(); }, me: me, full: full, button: button, login: login, register: register, same: same, pick: pick,
+  return { needed: needed, expired: function () { S.drop('member'); window.App.brandChanged(); }, me: me, full: full, button: button, login: login, register: register, forgot: forgot, reset: reset, same: same, pick: pick,
     kit: { live: live, ask: ask, why: why, keep: keep, forget: forget, face: face, phone: phone, digits: digits, photoBox: photoBox, wirePhoto: wirePhoto, savePhoto: savePhoto, TITLES: TITLES, f: f, pass: pass, form: form, wire: wire, check: check, WHY: WHY, googleBox: googleBox, wireGoogle: wireGoogle }, privacy: privacy, orders: orders, placed: placed };
 })();

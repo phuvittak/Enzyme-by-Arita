@@ -130,3 +130,4 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--ink); margin:
 
 .need1 b { color: inherit !important; font: italic 900 19px/1.2 var(--head); }
 @media (max-width: 600px) { #srf .btn { order: 9; } }
+.mst { padding-left: 20px; } .mst li { list-style: decimal; }

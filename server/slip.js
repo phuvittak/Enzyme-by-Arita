@@ -1,6 +1,7 @@
 // ตรวจสลิปก่อนรับ: ต้องมี QR ของสลิป ไม่เคยใช้กับคำสั่งซื้ออื่น และโอนหลังเวลาที่ระบบออก QR ให้คำสั่งซื้อนั้น
 // QR บนสลิปมีแค่ธนาคารกับเลขอ้างอิง ไม่มียอด ผู้รับ หรือว่าสแกนจาก QR ไหน เวลาโอนจึงอ่านจากตัวหนังสือในรูป
 // อ่านไม่ชัดไม่เดา รับไว้แล้วติดป้ายให้ร้านตรวจเอง ถ้าร้านใส่กุญแจบริการตรวจสลิปแล้ว ใช้คำตอบของธนาคารแทน (server/slip-bank.js)
+import { readFileSync } from 'node:fs';
 import { thai } from './logic.js';
 import { ask } from './slip-bank.js';
 import { codes, texts } from './slip-read.js';
@@ -53,6 +54,11 @@ async function seen(img, now) {
   const [c, d] = (await texts(img, 'eng')).map((t) => dates(t, now)); return agree(c, d); // แอปที่ตั้งเป็นภาษาอังกฤษ
 }
 
+// ตรวจตัวอ่านบนเซิร์ฟเวอร์จริงด้วยสลิปจำลองใบเดียว ไม่แตะข้อมูลร้าน (GET /api/slip)
+export async function selfTest() {
+  const img = readFileSync(new URL('./slip-sample.jpg', import.meta.url)), t = Date.now(), out = { qr: false, time: false }, why = (e) => { console.error('slip self-test', e.message); return null; };
+  const c = await codes(img).catch(why), a = Date.now(), d = await seen(img, new Date('2027-01-02T00:00:00Z')).catch(why); out.qr = !!c && (mini(c[0] || '') || {}).ref === 'SAMPLE0001'; out.time = !!d && d.day === '2027-01-01' && d.min === 992; return { ...out, ms: [a - t, Date.now() - a] };
+}
 // ---------- กฎ ----------
 const minute = (iso) => thai(new Date(iso)).slice(0, 16);
 export const bodyOf = (img) => { const m = /^data:image\/(?:webp|png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(img); if (!m) throw new Stop(400, 'image'); return Buffer.from(m[1], 'base64'); };

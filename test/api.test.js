@@ -331,6 +331,7 @@ test('ลูกค้าลบบัญชี: เคยซื้อเก็บ
   await join(3); await asShop(['updateOrder', await order(3), { status: 'cancel' }]); await call('member', { op: 'remove' }); assert.ok(!JSON.stringify(await db.read('members')).includes('0810005503'));
   await asShop(['memberRemove', m.id], ['removeOrders', [id]]); assert.ok(!(await people()).some((x) => x.id === m.id)); jar = shop;
 });
+test('ตัวอ่านสลิปตรวจตัวเองได้', async () => { const f = (await import('../api/slip.js')).default.fetch, r = await (await f(new Request('http://shop.test/api/slip'))).json(); assert.deepEqual([r.qr, r.time], [true, true]); assert.equal((await f(new Request('http://shop.test/api/slip?x=1'))).status, 400); });
 test('vercel.json: includeFiles ยาวเกิน 256 ตัวอักษรแล้ว Vercel ไม่รับทั้งเว็บ', async () => {
   const { existsSync, readFileSync } = await import('node:fs'), glob = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).functions['api/*.js'].includeFiles; assert.ok(glob.length <= 256, String(glob.length));
   assert.ok(existsSync(new URL('../node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm', import.meta.url)));

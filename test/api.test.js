@@ -87,14 +87,14 @@ test('ข้อความ: เข้าหลังบ้าน ร้าน�
 test('สมาชิก: เข้าได้สามทาง ชื่อซ้ำไม่รับ เห็นเฉพาะคำสั่งซื้อของตัวเอง', async () => {
   const shop = jar; let me = ''; const mem = async (op, more = {}) => { jar = me; const r = await call('member', { op, ...more }); me = jar; jar = shop; return r; };
   const a = { first: 'สมใจ', last: 'ทดสอบ', phone: '+66 81-000-0002', user: 'สมใจ99', email: 'Somjai@Example.com', password: 'pw-' + PASS };
-  for (const [k, v] of [['first', ''], ['last', ''], ['phone', '12'], ['user', '0810000009'], ['user', 'a@b'], ['email', 'x'], ['password', 'สั้น']]) assert.equal((await mem('register', { ...a, [k]: v })).status, 400, k);
+  for (const [k, v] of [['first', ''], ['last', ''], ['phone', '12'], ['user', '0810000009'], ['user', 'a@b'], ['email', 'x'], ['email', ''], ['user', ''], ['password', 'สั้น']]) assert.equal((await mem('register', { ...a, [k]: v })).status, 400, k);
   const r = await mem('register', a); assert.equal(r.status, 200); assert.equal(r.me.phone, '0810000002'); assert.match(r.cookie, /^em=.*HttpOnly; Secure; SameSite=Strict/);
-  for (const [k, e] of [['phone', 'phone-used'], ['user', 'user-used'], ['email', 'email-used']]) { const r2 = await call('member', { op: 'register', first: 'ข', last: 'ค', phone: '0810000003', password: a.password, [k]: a[k] }, { who: false }); assert.deepEqual([r2.status, r2.error], [409, e]); }
+  for (const [k, e] of [['phone', 'phone-used'], ['user', 'user-used'], ['email', 'email-used']]) { const r2 = await call('member', { op: 'register', first: 'ข', last: 'ค', phone: '0810000003', user: 'khor03', email: 'khor@example.com', password: a.password, [k]: a[k] }, { who: false }); assert.deepEqual([r2.status, r2.error], [409, e]); }
   for (const name of ['0810000002', '081-000-0002', 'somjai@example.com', 'สมใจ99']) assert.equal((await call('member', { op: 'login', name, password: a.password }, { who: false })).status, 200, name);
   assert.equal((await mem('login', { name: 'สมใจ99', password: 'ผิดแน่นอน' })).status, 403); assert.equal((await mem('login', { name: 'ไม่มีคนนี้', password: a.password })).status, 403);
   jar = me; const f = form({ items: [{ pid: 'chimi-ok', vid: S.product('chimi-ok').variants[0].id, qty: 1 }] }); const o = await call('order', f); jar = shop; assert.equal(o.status, 200); assert.equal(o.order.mb, true); assert.equal(o.order.m, undefined);
   const l = await mem('orders'); assert.deepEqual(l.orders.map((x) => x.id), [f.id]); assert.ok(!JSON.stringify(l).includes('cost'));
-  let other = await call('member', { op: 'register', first: 'ก', last: 'ข', phone: '0800000001', password: a.password }, { who: false }); jar = other.cookie.split(';')[0]; assert.equal((await call('member', { op: 'orders' })).orders.length, 0); jar = me.slice(0, -3) + 'AAA'; assert.equal((await call('member', { op: 'me' })).status, 401); jar = shop;
+  let other = await call('member', { op: 'register', first: 'ก', last: 'ข', phone: '0800000001', user: 'u0800000001', email: '0800000001@example.com', password: a.password }, { who: false }); jar = other.cookie.split(';')[0]; assert.equal((await call('member', { op: 'orders' })).orders.length, 0); jar = me.slice(0, -3) + 'AAA'; assert.equal((await call('member', { op: 'me' })).status, 401); jar = shop;
   assert.equal((await mem('save', { ...a, phone: '0800000001' })).status, 409); assert.equal((await mem('save', { ...a, last: 'ใหม่' })).me.last, 'ใหม่'); assert.equal((await mem('address', { address: { detail: '9', zip: '40000' } })).me.addr.detail, '9');
   const old = me; assert.equal((await mem('password', { old: 'x', password: 'new-' + PASS })).status, 403); assert.equal((await mem('password', { old: a.password, password: 'new-' + PASS })).status, 200); assert.equal((await mem('me')).status, 200); jar = old; assert.equal((await call('member', { op: 'me' })).status, 401); jar = shop;
   const raw = JSON.stringify(await db.read('members')); assert.ok(!raw.includes(PASS)); const list = (await admin('load')).members; assert.equal(list.length, 2); assert.ok(!/pass|secret|hash/.test(JSON.stringify(list)));
@@ -112,7 +112,7 @@ test('Google: ใบปลอมไม่ผ่าน สมัครครั�
   const n = await go(jwt()); assert.deepEqual([n.status, n.need.first, n.cookie], [200, 'กู', null]); assert.equal((await go(jwt(), { first: 'กู', last: 'เกิล', phone: '0800000001' })).error, 'phone-used');
   const m = await go(jwt(), { first: 'กู', last: 'เกิล', phone: '0810000077' }); assert.equal(m.me.email, 'g@example.com'); assert.equal(m.me.pass, false); assert.ok((await go(jwt())).cookie);
   assert.equal((await call('member', { op: 'login', name: 'g@example.com', password: '' }, { who: false })).status, 403);
-  await call('member', { op: 'register', first: 'ง', last: 'จ', phone: '0810000078', email: 'own@example.com', password: 'pw-' + PASS }, { who: false });
+  await call('member', { op: 'register', first: 'ง', last: 'จ', phone: '0810000078', user: 'own78', email: 'own@example.com', password: 'pw-' + PASS }, { who: false });
   assert.equal((await go(jwt({ sub: '888', email: 'own@example.com' }), { first: 'ง', last: 'จ', phone: '0810000079' })).error, 'email-used');
   const shop = jar; jar = (await call('member', { op: 'login', name: 'own@example.com', password: 'pw-' + PASS }, { who: false })).cookie.split(';')[0]; assert.equal((await call('member', { op: 'link', credential: jwt() })).status, 409); assert.equal((await call('member', { op: 'link', credential: jwt({ sub: '888', email: 'own@example.com' }) })).me.google, 'own@example.com'); jar = shop;
   assert.equal((await go(jwt({ sub: '888' }))).me.phone, '0810000078'); globalThis.fetch = real;
@@ -127,7 +127,7 @@ test('แก้พร้อมกันไม่มีอะไรหาย', as
 test('คำนำหน้าและรูปโปรไฟล์: เก็บ เปลี่ยน ลบ รูปเก่าหายจริง วันละ 5 ครั้ง', async () => {
   const shop = jar, png = 'data:image/png;base64,' + Buffer.from('ภาพ').toString('base64'); let me = ''; const mem = async (op, more = {}) => { jar = me; const r = await call('member', { op, ...more }); me = jar; jar = shop; return r; };
   const has = async (p) => (await api.img.fetch(new Request('http://x/api/img?name=' + p.slice(2)))).status === 200;
-  const r = await mem('register', { title: 'นางสาว', first: 'รูป', last: 'ทดสอบ', phone: '0810000577', password: 'pw-' + PASS }); assert.equal(r.me.title, 'นางสาว');
+  const r = await mem('register', { title: 'นางสาว', first: 'รูป', last: 'ทดสอบ', phone: '0810000577', user: 'photo77', email: 'photo77@example.com', password: 'pw-' + PASS }); assert.equal(r.me.title, 'นางสาว');
   assert.equal((await mem('photo', { img: 'data:image/svg+xml;base64,AAAA' })).status, 400);
   const a = (await mem('photo', { img: png })).me.photo, b = (await mem('photo', { img: png })).me.photo; assert.notEqual(a, b); assert.equal(await has(a), false); assert.equal(await has(b), true);
   const x = (await admin('load')).members.find((m) => m.phone === '0810000577'); assert.deepEqual([x.name, x.photo], ['นางสาวรูป ทดสอบ', b]);
@@ -138,7 +138,7 @@ const buy = (over) => form({ items: [{ pid: 'chimi-ok', vid: S.product('chimi-ok
 test('ต้องเป็นสมาชิกก่อนสั่งซื้อ: เปิดปิดได้จากหลังบ้าน ที่อยู่ต้องมีเสมอ', async () => {
   const shop = jar; await act(['saveBrand', { membersOnly: true }]); assert.ok((await pub()).text.includes('membersOnly'));
   const no = await call('order', buy(), { who: false }); assert.deepEqual([no.status, no.error], [403, 'member']);
-  jar = ''; await call('member', { op: 'register', title: 'นาย', first: 'ก', last: 'ข', phone: '0810000578', password: 'pw-' + PASS });
+  jar = ''; await call('member', { op: 'register', title: 'นาย', first: 'ก', last: 'ข', phone: '0810000578', user: 'u0810000578', email: '0810000578@example.com', password: 'pw-' + PASS });
   assert.equal((await call('order', buy({ address: null }))).status, 400); assert.equal((await call('order', buy())).status, 200); jar = shop;
   await act(['saveBrand', { membersOnly: false }]); assert.equal((await call('order', buy(), { who: false })).status, 200); assert.equal((await call('order', buy({ address: null }), { who: false })).status, 400);
 });

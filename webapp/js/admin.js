@@ -4,21 +4,26 @@ window.Admin = (function () {
   'use strict';
   var S = window.Store, U = window.UI, Shop = window.Shop, Net = window.Net, esc = U.esc, baht = U.baht, icon = U.icon;
   // ช่องสุดท้ายคือสิทธิ์ที่ต้องมี owner = เจ้าของเท่านั้น (ทีมงานตั้งสิทธิ์ในหน้าทีมงาน เซิร์ฟเวอร์ตรวจซ้ำทุกครั้ง)
-  var MENU = [['', 'chart', 'ภาพรวม', 'orders'], ['orders', 'bill', 'คำสั่งซื้อ', 'orders'], ['buy', 'truck', 'รอบสั่งซื้อ', 'buy'], ['books', 'list', 'บัญชี', 'buy'], ['chat', 'chat', 'ข้อความ', 'chat'], ['bot', 'ask', 'คำตอบอัตโนมัติ', 'chat'], ['line', 'chat', 'แชท LINE', 'settings'], ['products', 'box', 'สินค้า', 'products'], ['analysis', 'eye', 'วิเคราะห์', 'products'], ['missing', 'todo', 'รอข้อมูล', 'owner'], ['customers', 'users', 'ลูกค้า', 'customers'], ['team', 'user', 'ทีมงาน', 'owner'], ['brand', 'paint', 'แบรนด์', 'settings'], ['shop', 'gear', 'ตั้งค่าร้าน', 'settings']].filter(function (m) { return Net.on || !/^(chat|team)$/.test(m[0]); });
+  var MENU = [['', 'chart', 'แดชบอร์ด', 'orders'], ['products', 'box', 'คลัง / สต็อก', 'products'], ['orders', 'bill', 'คำสั่งซื้อ', 'orders'], ['buy', 'truck', 'รอบสั่งซื้อ', 'buy'], ['books', 'list', 'ระบบ ERP / บัญชี', 'buy'], ['shop', 'gear', 'ตั้งค่าเว็บไซต์', 'settings'], ['brand', 'paint', 'แบรนด์และโลโก้', 'settings'], ['chat', 'chat', 'กล่องข้อความออนไลน์', 'chat'], ['customers', 'users', 'สรุปลูกค้า', 'customers'], ['bot', 'ask', 'คำตอบอัตโนมัติ', 'chat'], ['line', 'chat', 'แชท LINE', 'settings'], ['analysis', 'eye', 'วิเคราะห์สินค้า', 'products'], ['missing', 'todo', 'รอข้อมูล', 'owner'], ['team', 'user', 'จัดการทีมงาน', 'owner']].filter(function (m) { return Net.on || !/^(chat|team)$/.test(m[0]); });
   function menu() { return MENU.filter(function (m) { return Net.can(m[3]); }); }
 
   // ---------- โครงหลังบ้าน ----------
   function head() {
     var b = S.brand();
-    return '<div class="sidebar"><a class="logo" href="#admin">' + U.mark(b, b.logo ? 50 : 38) + '<span>' + esc(b.name) + '</span></a><nav aria-label="เมนูหลังบ้าน">' + menu().map(function (m) {
-      return '<a href="#admin' + (m[0] ? '-' + m[0] : '') + '" data-menu="' + m[0] + '">' + icon(m[1], 22) + '<span>' + m[2] + '</span><b class="cnt" data-badge="' + m[0] + '"></b></a>';
-    }).join('') + '' + (Net.can('owner') ? '' : '<button type="button" class="outb" data-leave>' + icon('back', 22) + '<span>ออกจากระบบ</span></button>') + '</nav><a class="back" href="#home">' + icon('store', 22) + '<span>ดูหน้าร้าน</span></a></div>';
+    var out = Net.on ? '<button type="button" data-leave>' + icon('back', 20) + 'ออกจากระบบ</button>' : '', who = Net.who();
+    return '<div class="sidebar"><div class="sbh"><a class="logo" href="#admin">' + U.mark(b, 46) + '<span>' + esc(b.name) + '</span></a><button type="button" class="ib burger" data-burger aria-expanded="false" aria-controls="sb-nav" aria-label="เมนู"><i></i><i></i><i></i></button></div><p class="sbt">ระบบหลังร้าน</p><div class="sbb" id="sb-nav"><nav aria-label="เมนูหลังบ้าน">' + menu().map(function (m) {
+      return '<a href="#admin' + (m[0] ? '-' + m[0] : '') + '" data-menu="' + m[0] + '">' + icon(m[1], 20) + '<span>' + m[2] + '</span><b class="cnt" data-badge="' + m[0] + '"></b></a>';
+    }).join('') + '</nav><div class="sbf"><p>' + (who.owner ? 'แอดมิน' : 'พนักงาน') + '<b>' + esc(who.owner ? 'เจ้าของร้าน' : who.name) + '</b></p><a href="#home">' + icon('store', 20) + 'ดูหน้าร้าน</a>' + out + '</div></div></div>';
   }
+  // จอเล็ก: เมนูซ่อนไว้หลังปุ่มสามขีด
+  function burger(open) { var b = document.querySelector('[data-burger]'); if (!b) return; b.setAttribute('aria-expanded', open); b.closest('.sidebar').classList.toggle('open', open); }
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-burger]'); if (b) burger(b.getAttribute('aria-expanded') !== 'true'); else if (!e.target.closest('.sbb')) burger(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') burger(false); });
   function marks(sub) {
     var on; document.querySelectorAll('[data-menu]').forEach(function (a) { if (a.dataset.menu === sub) { a.setAttribute('aria-current', 'page'); on = a; } else a.removeAttribute('aria-current'); });
     var n = S.orders().filter(function (o) { return o.status === 'new'; }).length, m = missing().filter(function (x) { return !x.done; }).length;
     var set = function (k, v) { var e = document.querySelector('[data-badge="' + k + '"]'); if (e) e.textContent = v || ''; }; set('orders', n); set('buy', Net.can('buy') ? window.Office.waiting() : 0); set('missing', m); set('chat', S.chats().reduce(function (k, t) { return k + (t.wait ? 1 : 0); }, 0));
-    if (on && on.parentNode.scrollWidth > on.parentNode.clientWidth) on.parentNode.scrollLeft = on.offsetLeft - 60;
+    burger(false);
   }
   function page(sub) {
     var mine = menu(), hit = MENU.find(function (m) { return m[0] === sub; }); if (hit && mine.indexOf(hit) < 0 && mine.length) { sub = mine[0][0]; history.replaceState(null, '', '#admin' + (sub ? '-' + sub : '')); }
@@ -42,56 +47,59 @@ window.Admin = (function () {
   // ---------- ภาพรวม ----------
   function dayKey(d) { return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
   function week(list) {
-    var out = []; for (var i = 6; i >= 0; i--) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); out.push({ d: d, k: dayKey(d), sum: 0, n: 0 }); }
-    list.forEach(function (o) { var k = dayKey(new Date(o.at)), x = out.find(function (y) { return y.k === k; }); if (x) { x.sum += o.subtotal; x.n++; } });
+    var out = []; for (var i = 6; i >= 0; i--) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); out.push({ d: d, k: dayKey(d), sum: 0, p: 0, n: 0 }); }
+    list.forEach(function (o) { var k = dayKey(new Date(o.at)), x = out.find(function (y) { return y.k === k; }); if (x) { x.sum += o.subtotal; x.n++; if (hasCost(o)) x.p += profitOf(o); } });
     return out;
   }
   function niceMax(m) { if (!m) return 100; var p = Math.pow(10, Math.floor(Math.log10(m))), s = [1, 2, 4, 5, 10].find(function (x) { return x * p >= m; }); return s * p; }
   var DAY = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+  // กราฟเส้นรายได้และกำไร แกนเดียวกัน จุดชี้ดูตัวเลขได้ และมีตารางประกอบ
   function chart(days) {
-    var max = niceMax(Math.max.apply(null, days.map(function (d) { return d.sum; }))), best = days.reduce(function (a, b) { return b.sum > a.sum ? b : a; });
-    return '<figure class="ch"><figcaption>ยอดขายรายวัน 7 วันล่าสุด (บาท)</figcaption><div class="plot"><div class="grid" aria-hidden="true">' + [max, max / 2, 0].map(function (v) { return '<span><i>' + baht(v) + '</i></span>'; }).join('') + '</div><div class="cols">' + days.map(function (d, i) {
-      return '<button type="button" class="col" data-day="' + i + '" aria-label="' + d.d.getDate() + ' ' + U.MON[d.d.getMonth()] + ' ' + baht(d.sum) + ' บาท ' + d.n + ' คำสั่งซื้อ"><span class="bar1" style="height:' + (d.sum / max * 100).toFixed(2) + '%">' + (d === best && d.sum ? '<em>' + baht(d.sum) + '</em>' : '') + '</span></button>';
-    }).join('') + '</div><div class="xs" aria-hidden="true">' + days.map(function (d) { return '<span>' + DAY[d.d.getDay()] + '<br>' + d.d.getDate() + '</span>'; }).join('') + '</div><div class="tip" role="presentation" hidden><b></b><span></span></div></div>' +
-      '<details class="tv"><summary>ดูเป็นตาราง</summary><table><thead><tr><th>วัน</th><th>คำสั่งซื้อ</th><th>ยอดขาย (บาท)</th></tr></thead><tbody>' + days.map(function (d) { return '<tr><td>' + d.d.getDate() + ' ' + U.MON[d.d.getMonth()] + '</td><td>' + d.n + '</td><td>' + baht(d.sum) + '</td></tr>'; }).join('') + '</tbody></table></details></figure>';
+    var max = niceMax(Math.max.apply(null, days.map(function (d) { return Math.max(d.sum, d.p); }))), x = function (i) { return (i + .5) / 7 * 700; }, y = function (v) { return (100 - Math.max(0, v) / max * 100).toFixed(2); }, path = function (k) { return days.map(function (d, i) { return (i ? 'L' : 'M') + x(i) + ' ' + y(d[k]); }).join(''); };
+    return '<figure class="ch"><div class="plot"><div class="grid" aria-hidden="true">' + [max, max / 2, 0].map(function (v) { return '<span><i>' + baht(v) + '</i></span>'; }).join('') + '</div><svg viewBox="0 0 700 100" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="' + path('sum') + 'L' + x(6) + ' 100L' + x(0) + ' 100Z"/><path class="l1" d="' + path('sum') + '"/><path class="l2" d="' + path('p') + '"/></svg><div class="cols">' + days.map(function (d, i) {
+      return '<button type="button" class="col" data-day="' + i + '" aria-label="' + d.d.getDate() + ' ' + U.MON[d.d.getMonth()] + ' รายได้ ' + baht(d.sum) + ' บาท กำไร ' + baht(d.p) + ' บาท ' + d.n + ' คำสั่งซื้อ"><i class="d1" style="top:' + y(d.sum) + '%"></i><i class="d2" style="top:' + y(d.p) + '%"></i></button>';
+    }).join('') + '</div><div class="xs" aria-hidden="true">' + days.map(function (d) { return '<span>' + DAY[d.d.getDay()] + ' ' + d.d.getDate() + '</span>'; }).join('') + '</div><div class="tip" role="presentation" hidden><b></b><span></span></div></div><p class="lgd"><span><i class="k1"></i>รายได้</span><span><i class="k2"></i>กำไร</span></p>' +
+      '<details class="tv"><summary>ดูเป็นตาราง</summary><table><thead><tr><th>วัน</th><th>คำสั่งซื้อ</th><th>รายได้</th><th>กำไร</th></tr></thead><tbody>' + days.map(function (d) { return '<tr><td>' + d.d.getDate() + ' ' + U.MON[d.d.getMonth()] + '</td><td>' + d.n + '</td><td>' + baht(d.sum) + '</td><td>' + baht(d.p) + '</td></tr>'; }).join('') + '</tbody></table></details></figure>';
   }
   function wireChart(root, days) {
     var tip = root.querySelector('.tip'); if (!tip) return;
     function show(e) {
       var c = e.target.closest('.col'); if (!c) return hide(); var d = days[+c.dataset.day], plot = root.querySelector('.plot').getBoundingClientRect(), r = c.getBoundingClientRect();
-      tip.firstChild.textContent = baht(d.sum) + ' บาท'; tip.lastChild.textContent = d.d.getDate() + ' ' + U.MON[d.d.getMonth()] + ' · ' + d.n + ' คำสั่งซื้อ'; tip.hidden = false;
+      tip.firstChild.textContent = 'รายได้ ' + baht(d.sum) + ' · กำไร ' + baht(d.p); tip.lastChild.textContent = d.d.getDate() + ' ' + U.MON[d.d.getMonth()] + ' · ' + d.n + ' คำสั่งซื้อ'; tip.hidden = false;
       tip.style.left = Math.max(60, Math.min(plot.width - 60, r.left - plot.left + r.width / 2)) + 'px';
     }
     function hide() { tip.hidden = true; }
     var cols = root.querySelector('.cols'); cols.addEventListener('pointermove', show); cols.addEventListener('focusin', show); cols.addEventListener('pointerleave', hide); cols.addEventListener('focusout', hide);
   }
+  function money(list) {
+    var t = { rev: 0, cost: 0, profit: 0, known: 0, n: list.length };
+    list.forEach(function (o) { t.rev += o.subtotal; if (hasCost(o)) { t.known++; t.profit += profitOf(o); t.cost += o.subtotal - profitOf(o); } });
+    return t;
+  }
+  // สต็อก: นับเฉพาะแบบที่ร้านใส่จำนวนไว้ ใกล้หมด = เหลือไม่เกิน 3
+  function stock() {
+    var t = { worth: 0, cost: 0, pieces: 0, kinds: 0, low: [] };
+    S.products(true).forEach(function (p) { p.variants.forEach(function (v) { var n = S.stockOf(v); if (n === Infinity) return; t.kinds++; t.pieces += n; t.worth += n * (v.price || 0); if (v.cost != null && v.cost !== '') t.cost += n * v.cost; if (n <= 3 && !p.hidden) t.low.push({ p: p, v: v, n: n }); }); });
+    t.low.sort(function (a, b) { return a.n - b.n; }); return t;
+  }
+  function label(v) { return [v.group, v.label].filter(Boolean).join(' '); }
   function home() {
-    var all = withCost(S.orders()), days = week(all.filter(live)), in7 = all.filter(function (o) { return live(o) && new Date(o.at) >= days[0].d; });
-    var sum = in7.reduce(function (n, o) { return n + o.subtotal; }, 0), known = in7.filter(hasCost), wait = all.filter(function (o) { return o.status === 'new'; }).length, pack = all.filter(function (o) { return o.status === 'paid' || o.status === 'packing'; }).length;
-    var low = []; S.products(true).forEach(function (p) { p.variants.forEach(function (v) { var n = S.stockOf(v); if (n <= 3) low.push({ p: p, v: v, n: n }); }); });
-    var miss = missing().filter(function (m) { return !m.done; }), sample = all.some(function (o) { return o.sample; }), b = S.brand();
-    var top = {}; in7.forEach(function (o) { o.items.forEach(function (i) { var t = top[i.pid + '/' + i.vid] || (top[i.pid + '/' + i.vid] = { i: i, q: 0, s: 0 }); t.q += i.qty; t.s += i.qty * i.price; }); });
-    top = Object.keys(top).map(function (k) { return top[k]; }).sort(function (x, y) { return y.s - x.s; }).slice(0, 5);
-    var todo = [];
-    if (wait) todo.push(['#admin-orders', 'bill', 'คำสั่งซื้อรอยืนยัน', wait + ' คำสั่งซื้อ']);
-    var talk = S.chats().filter(function (t) { return t.wait; }).length; if (talk) todo.push(['#admin-chat', 'chat', 'ข้อความจากลูกค้า', talk + ' คนรอคำตอบ']);
-    if (pack) todo.push(['#admin-orders', 'truck', 'รอเตรียมและจัดส่ง', pack + ' คำสั่งซื้อ']);
-    if (low.length) todo.push(['#admin-products', 'box', 'สินค้าใกล้หมดหรือหมด', low.slice(0, 2).map(function (l) { return l.p.name + ' เหลือ ' + l.n; }).join(', ') + (low.length > 2 ? ' และอีก ' + (low.length - 2) : '')]);
-    if (miss.length) todo.push(['#admin-missing', 'list', 'ข้อมูลที่รอเจ้าของ', miss.length + ' ข้อ']);
-    if (!b.line) todo.unshift(['#admin-line', 'chat', 'เชื่อมแชทเว็บกับ LINE ของร้าน', 'เปิดบัญชี LINE แล้วใส่ไอดี']);
-    if (!b.named && b.name === window.BRAND.name) todo.push(['#admin-brand', 'paint', 'ชื่อร้านยังเป็นชื่อชั่วคราว', 'ใส่ชื่อและโลโก้']);
-    if (Net.can('buy') && window.Office.waiting()) todo.push(['#admin-buy', 'truck', 'รอสั่งจากร้านต้นทาง', window.Office.waiting() + ' คำสั่งซื้อ']);
-    todo = todo.filter(function (t) { var k = t[0].slice(7); return menu().some(function (m) { return m[0] === k; }); });
-    var html = headline('ภาพรวม', U.date(new Date().toISOString()), btn('import', 'นำเข้าคำสั่งซื้อจากแชท', 'copy')) + oldValues() +
-      (sample ? '<p class="note">ตัวเลขด้านล่างรวมคำสั่งซื้อตัวอย่างอยู่ <button type="button" class="link" data-act="unsample">ลบคำสั่งซื้อตัวอย่าง</button></p>' : '');
-    if (all.length) html += '<div class="tiles">' + tile('ยอดขาย 7 วัน', baht(sum) + ' บาท', in7.length + ' คำสั่งซื้อ ไม่รวมค่าจัดส่ง') + tile('เฉลี่ยต่อคำสั่งซื้อ', in7.length ? baht(Math.round(sum / in7.length)) + ' บาท' : 'ยังไม่มี', '') +
-      tile('กำไร 7 วัน', known.length ? baht(known.reduce(function (n, o) { return n + profitOf(o); }, 0)) + ' บาท' : 'ยังไม่ทราบ', known.length === in7.length && known.length ? 'ราคาขายลบต้นทุน' : 'ใส่ต้นทุนแล้ว ' + known.length + ' จาก ' + in7.length + ' คำสั่งซื้อ') + '</div><div class="ag">' + '<section class="pn">' + chart(days) + '</section>';
-    else html += '<section class="pn first"><div class="empty">' + icon('bill', 54) + '<h2>' + (Net.on ? 'ยังไม่มีคำสั่งซื้อ' : 'ยังไม่มีคำสั่งซื้อในเครื่องนี้') + '</h2><p>' + (Net.on ? 'เมื่อลูกค้าสั่งซื้อ รายการจะขึ้นที่นี่เองพร้อมเสียงแจ้ง เปิดหน้านี้ค้างไว้ได้' : 'เมื่อลูกค้าส่งสรุปคำสั่งซื้อทางแชท ให้กดนำเข้าจากแชทแล้ววางข้อความ') + '</p>' + (Net.on ? '' : btn('sample', 'ดูด้วยคำสั่งซื้อตัวอย่าง')) + '</div></section><div class="ag">';
-    html += '<section class="pn"><h2>งานที่รออยู่</h2>' + (todo.length ? '<ul class="todo">' + todo.map(function (t) { return '<li><a href="' + t[0] + '">' + icon(t[1], 24) + '<span><b>' + t[2] + '</b><small>' + esc(t[3]) + '</small></span>' + icon('next', 20) + '</a></li>'; }).join('') + '</ul>' : '<p class="muted">ไม่มีงานค้าง</p>') + '</section>' +
-      (top.length ? '<section class="pn wide"><h2>สินค้าขายดี 7 วัน</h2><ol class="best">' + top.map(function (t) { var p = S.product(t.i.pid); return '<li>' + (p ? Shop.thumb(p) : '') + '<span><b>' + esc(t.i.name) + '</b><small>' + esc(t.i.label) + ' · ' + t.q + ' ชิ้น</small></span><span class="num">' + baht(t.s) + ' บาท</span></li>'; }).join('') + '</ol></section>' : '') + '</div>';
-    return { title: 'หลังบ้าน', html: html, after: function (root) {
-      wireChart(root, days);
-      wire(root, { import: importDialog, sample: function () { addSamples(); again(); }, unsample: dropSamples, costs: costDialog,
+    var all = withCost(S.orders()), ok = all.filter(live), days = week(ok), t = money(ok), st = stock(), sample = all.some(function (o) { return o.sample; }), part = Net.on && !Net.all();
+    var wait = all.filter(function (o) { return o.status === 'new'; }).length, buy = Net.can('buy') ? window.Office.waiting() : 0, talk = S.chats().filter(function (x) { return x.wait; }).length, sold = {};
+    ok.forEach(function (o) { o.items.forEach(function (i) { var x = sold[i.pid] || (sold[i.pid] = { i: i, q: 0, s: 0 }); x.q += i.qty; x.s += i.qty * i.price; }); });
+    var best = Object.keys(sold).map(function (k) { return sold[k]; }).sort(function (x, y) { return y.s - x.s; }).slice(0, 8);
+    var miss = t.n - t.known, lack = miss ? 'ยังไม่รวม ' + miss + ' คำสั่งซื้อที่ไม่มีต้นทุน' : '', alert = [wait && ['orders', 'คำสั่งซื้อใหม่ ' + wait + ' รายการ', 'orders'], talk && ['chat', 'ข้อความรอตอบ ' + talk + ' คน', 'chat'], buy && ['buy', 'รอสั่งต้นทาง ' + buy + ' คำสั่งซื้อ', 'buy']].filter(function (x) { return x && Net.can(x[2]); });
+    var html = headline('แดชบอร์ด', 'ภาพรวมรายได้ ต้นทุน กำไร และสต็อกสินค้า', '<a class="btn sm ghost" href="#admin-orders">ดูคำสั่งซื้อทั้งหมด ' + icon('next', 18) + '</a>') + oldValues() +
+      (alert.length ? '<p class="note warn">' + alert.map(function (x) { return '<a href="#admin-' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</p>' : '') +
+      (sample ? '<p class="note">ตัวเลขด้านล่างรวมคำสั่งซื้อตัวอย่างอยู่ <button type="button" class="link" data-act="unsample">ลบคำสั่งซื้อตัวอย่าง</button></p>' : '') +
+      '<div class="tiles">' + tile('รายได้รวม', bt(t.rev), t.n + ' คำสั่งซื้อ' + (part ? ' เดือนนี้และเดือนก่อน' : ''), 'accent') + tile('ต้นทุนสินค้า', bt(t.cost), lack || 'ต้นทุนที่ขายออกไป') + tile('กำไรสุทธิ', bt(t.profit), lack || (t.rev ? 'อัตรากำไร ' + (t.profit / t.rev * 100).toFixed(0) + '%' : 'ยังไม่มีการขาย'), 'profit') + tile('มูลค่าสต็อก (ราคาขาย)', bt(st.worth), 'ต้นทุนสต็อก ' + bt(st.cost), 'dark') +
+      tile('ชิ้นในสต็อก', baht(st.pieces), st.kinds ? st.kinds + ' แบบที่นับจำนวน' : 'ยังไม่ได้ใส่จำนวนสินค้า') + tile('รอสั่งต้นทาง', buy + ' ใบ', 'รวมสั่งในรอบถัดไป') + tile('สินค้าใกล้หมด', st.low.length + ' รายการ', 'เหลือ ≤ 3 ชิ้น', st.low.length ? 'accent' : '') + tile('กำไรเฉลี่ย/ออเดอร์', t.known ? bt(Math.round(t.profit / t.known)) : bt(0), 'ต่อคำสั่งซื้อ') + '</div>' +
+      '<div class="g2"><section class="pn"><h2>รายได้ 7 วันล่าสุด</h2>' + chart(days) + '</section><section class="pn"><h2>สินค้าใกล้หมด</h2>' + (st.low.length ? '<label class="vh" for="lq">ค้นหาสินค้าใกล้หมด</label><input type="search" id="lq" placeholder="ค้นหาสินค้า" autocomplete="off"><ul class="lows">' + st.low.map(function (l) { return '<li><button type="button" data-act="fill" data-id="' + esc(l.p.id) + '"' + (Net.can('products') ? '' : ' disabled') + '><span>' + esc(l.p.name) + '<small>' + esc(label(l.v)) + '</small></span><b>' + (l.n ? 'เหลือ ' + l.n : 'หมด') + '</b></button></li>'; }).join('') + '</ul>' : '<p class="muted">' + (st.kinds ? 'สต็อกเพียงพอทุกรายการ' : 'ใส่จำนวนคงเหลือที่หน้าคลัง / สต็อก แล้วสินค้าที่ใกล้หมดจะขึ้นที่นี่') + '</p>') + '</section></div>' +
+      '<section class="pn sp"><div class="phd"><h2>คำสั่งซื้อล่าสุด</h2><span>' + (all.length ? '' : Net.on ? '' : btn('sample', 'ดูด้วยคำสั่งซื้อตัวอย่าง', '', 'ghost')) + '<a class="btn sm ghost" href="#admin-orders">ทั้งหมด</a></span></div>' + grid(['คำสั่งซื้อ', 'ลูกค้า', 'การรับสินค้า', '>ยอด', '>กำไร', 'สถานะ'], all.slice(0, 6).map(function (o) { return '<tr><td><b class="oid">' + esc(o.id) + '</b><small class="mono">' + U.dateTime(o.at) + '</small></td><td>' + esc(o.customer.name) + '</td><td><span class="st new">' + (o.fulfil === 'pickup' ? 'รับที่ร้าน' : 'จัดส่ง') + '</span></td><td class="r mono">' + bt(o.total) + '</td><td class="r mono">' + (hasCost(o) ? bt(profitOf(o)) : '–') + '</td><td><span class="st ' + o.status + '">' + S.statusLabel(o.status) + '</span></td></tr>'; }), 'ยังไม่มีคำสั่งซื้อ') + '</section>' +
+      '<section class="pn sp"><div class="phd"><h2>ขายดี</h2><span class="muted">เรียงตามยอดขาย</span></div>' + grid(['สินค้า', '>ขายไป', '>ยอดขาย'], best.map(function (x) { var p = S.product(x.i.pid); return '<tr><td><span class="pc">' + (p ? Shop.thumb(p) : '') + '<span><b>' + esc(x.i.name) + '</b><small>' + (p ? esc(Shop.CAT[p.cat].name) : '') + '</small></span></span></td><td class="r mono">' + x.q + ' ชิ้น</td><td class="r mono">' + bt(x.s) + '</td></tr>'; }), 'ยังไม่มีการขาย') + '</section>';
+    return { title: 'แดชบอร์ด', html: html, after: function (root) {
+      wireChart(root, days); var q = root.querySelector('#lq'); if (q) q.addEventListener('input', function () { var s = q.value.trim().toLowerCase(); root.querySelectorAll('.lows li').forEach(function (li) { li.hidden = s && li.textContent.toLowerCase().indexOf(s) < 0; }); });
+      wire(root, { fill: function (b) { stockDialog(b.dataset.id); }, sample: function () { addSamples(); again(); }, unsample: dropSamples, costs: costDialog,
         keepnew: function () { S.keepNew(); again(); U.toast(icon('check') + '<span>ใช้ชุดใหม่ต่อ และลบค่าสำรองแล้ว</span>'); },
         useold: function () { U.confirm({ title: 'นำค่าเดิมกลับมา', text: 'ชื่อ ราคา หมวด ต้นทุน และค่าจัดส่งที่เคยแก้ไว้จะกลับมาแทนชุดใหม่', yes: 'นำค่าเดิมกลับมา' }).then(function (y) { if (y) { S.undoMigrate(); window.App.brandChanged(); again(); U.toast(icon('check') + '<span>ใช้ค่าเดิมแล้ว</span>'); } }); } });
     } };
@@ -101,7 +109,9 @@ window.Admin = (function () {
     var w = S.get('before'); if (!w) return ''; var n = Object.keys(w.products).length, c = Object.keys(w.costs).length;
     return '<section class="note old"><div><b>ตอนนี้ใช้ชื่อ ราคา หมวด และค่าจัดส่งชุดใหม่แล้ว</b><p>ค่าที่เคยแก้ไว้' + (n || c ? ' (' + [n ? 'สินค้า ' + n + ' รายการ' : '', c ? 'ต้นทุน ' + c + ' แบบ' : ''].filter(Boolean).join(' และ') + ')' : '') + ' ยังเก็บสำรองอยู่' + (c ? ' ต้นทุนต้องใส่ใหม่ตามราคาชุดใหม่' : '') + '</p></div><div class="chips">' + (c ? btn('costs', 'ใส่ต้นทุน', 'list') : '') + btn('keepnew', 'ใช้ชุดใหม่ต่อ', '', c ? 'ghost' : '') + btn('useold', 'นำค่าเดิมกลับมา', '', 'ghost') + '</div></section>';
   }
-  function tile(k, v, s) { return '<div class="tile1"><span>' + k + '</span><b>' + v + '</b><small>' + s + '</small></div>'; }
+  function bt(n) { return '฿' + baht(n); }
+  function grid(head, rows, none, cls) { var h = head.map(function (x) { return x.replace('>', ''); }); return '<div class="tw"><table class="dt ' + (cls || '') + '"><thead><tr>' + head.map(function (x) { return '<th' + (x[0] === '>' ? ' class="r"' : '') + '>' + x.replace('>', '') + '</th>'; }).join('') + '</tr></thead><tbody>' + (rows.length ? rows.join('') : '<tr><td class="none" colspan="' + h.length + '">' + (none || 'ยังไม่มีรายการ') + '</td></tr>') + '</tbody></table></div>'; }
+  function tile(k, v, s, cls) { return '<div class="tile1 ' + (cls || '') + '"><span>' + k + '</span><b>' + v + '</b><small>' + s + '</small></div>'; }
   function again() { window.App.refresh(); marks((location.hash.slice(1) || '').slice(6)); }
 
   // คำสั่งซื้อตัวอย่างสำหรับลองระบบ ทุกใบติดป้าย "ตัวอย่าง" และลบได้ในปุ่มเดียว
@@ -123,22 +133,52 @@ window.Admin = (function () {
   function addressOf(o) { return o.fulfil === 'pickup' ? 'รับสินค้าที่ร้าน' : S.addressText(o.address); }
   function orders() {
     var all = S.orders();
-    if (!all.length) return { title: 'คำสั่งซื้อ', html: headline('คำสั่งซื้อ', '', btn('import', 'นำเข้าจากแชท', 'copy')) + '<section class="pn first"><div class="empty">' + icon('bill', 54) + '<h2>ยังไม่มีคำสั่งซื้อ</h2><p>ลูกค้าสั่งแล้วจะส่งข้อความสรุปมาทางแชท วางข้อความนั้นที่ปุ่มนำเข้าจากแชท</p>' + btn('sample', 'ดูด้วยคำสั่งซื้อตัวอย่าง') + '</div></section>', after: function (root) { wire(root, { import: importDialog, sample: function () { addSamples(); again(); } }); } };
-    var chip = function (id, label, n) { return '<button type="button" class="chip" data-act="st" data-s="' + id + '" aria-pressed="' + (of.s === id) + '">' + label + ' <b>' + n + '</b></button>'; };
-    return { title: 'คำสั่งซื้อ', html: headline('คำสั่งซื้อ', '', btn('import', 'นำเข้าจากแชท', 'copy') + btn('tsv', 'คัดลอกเป็นตาราง', 'list', 'ghost')) + '<div class="bar2"><div><label class="vh" for="oq">ค้นหาคำสั่งซื้อ</label><input type="search" id="oq" placeholder="เลขคำสั่งซื้อ ชื่อ เบอร์ หรือสินค้า" value="' + esc(of.q) + '" autocomplete="off"></div><div class="chips">' + chip('', 'ทั้งหมด', all.length) + S.STATUS.map(function (s) { var n = all.filter(function (o) { return o.status === s.id; }).length; return n || of.s === s.id ? chip(s.id, s.label, n) : ''; }).join('') + '</div></div><div id="ol"></div>',
+    return { title: 'คำสั่งซื้อ', html: headline('คำสั่งซื้อ', '<span id="osum"></span>', btn('csv', 'ดาวน์โหลดคำสั่งซื้อ (Excel)', 'copy', 'ghost') + btn('import', 'นำเข้าจากแชท', 'copy', 'ghost') + '<a class="btn sm ghost" href="#admin">← แดชบอร์ด</a>') +
+      '<section class="pn"><div class="flt"><div><label class="vh" for="oq">ค้นหาคำสั่งซื้อ</label><input type="search" id="oq" placeholder="ค้นหาลูกค้า: ชื่อ เบอร์โทร หรือเลขคำสั่งซื้อ" value="' + esc(of.q) + '" autocomplete="off"></div><div><label class="vh" for="os">สถานะ</label><select id="os"><option value="">ทุกสถานะ</option>' + S.STATUS.map(function (s) { return '<option value="' + s.id + '"' + (of.s === s.id ? ' selected' : '') + '>' + s.label + ' (' + all.filter(function (o) { return o.status === s.id; }).length + ')</option>'; }).join('') + '</select></div>' + (Net.can('settings') ? '<a class="btn sm ghost" href="#admin-shop">ตั้งค่าค่าจัดส่ง</a>' : '') + '</div><div id="ol"></div></section>',
       after: function (root) {
-        var q = root.querySelector('#oq'), out = root.querySelector('#ol');
-        function list() { var t = q.value.trim().toLowerCase(); of.q = q.value; return S.orders().filter(function (o) { return (!of.s || o.status === of.s) && (!t || [o.id, o.customer.name, o.customer.phone, addressOf(o), o.track, o.items.map(function (i) { return i.name; }).join(' ')].join(' ').toLowerCase().indexOf(t) > -1); }); }
-        function draw() {
-          var l = list();
-          out.innerHTML = l.length ? '<ul class="ol">' + l.map(function (o) {
-            return '<li><button type="button" class="or" data-act="open" data-id="' + esc(o.id) + '"><span class="o1"><b>' + esc(o.id) + '</b><small>' + U.dateTime(o.at) + '</small></span><span class="o2"><b>' + esc(o.customer.name) + '</b><small>' + esc(phoneText(o.customer.phone)) + (o.address && o.address.province ? ' · ' + esc(o.address.province) : '') + '</small></span><span class="o3">' + o.items.map(function (i) { return esc(i.name) + ' × ' + i.qty; }).join(', ') + '</span><span class="o4"><b>' + baht(o.total) + '</b><small>' + (o.ship == null ? 'รอค่าจัดส่ง' : 'บาท') + '</small></span><span class="o5"><span class="st ' + o.status + '">' + S.statusLabel(o.status) + '</span></span></button></li>';
-          }).join('') + '</ul>' : '<p class="note">ไม่พบคำสั่งซื้อที่ตรงกับที่เลือก</p>'; U.hold(out);
+        var q = root.querySelector('#oq'), sel = root.querySelector('#os'), out = root.querySelector('#ol');
+        function list() { var t = q.value.trim().toLowerCase(); of.q = q.value; of.s = sel.value; return S.orders().filter(function (o) { return (!of.s || o.status === of.s) && (!t || [o.id, o.customer.name, o.customer.phone, phoneText(o.customer.phone), addressOf(o), o.track, o.items.map(function (i) { return i.name; }).join(' ')].join(' ').toLowerCase().indexOf(t) > -1); }); }
+        function row(o) {
+          var d = new Date(o.at), id = esc(o.id), n = o.items.reduce(function (a, i) { return a + i.qty; }, 0);
+          return '<tr><td class="nw"><b>' + U.date(o.at) + '</b><small>' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' น.</small><button type="button" class="oidb" data-act="open" data-id="' + id + '">' + id + '</button><span class="tags"><span class="st new">' + (o.fulfil === 'pickup' ? 'รับที่ร้าน' : 'จัดส่ง') + '</span>' + (o.sample ? '<span class="st">ตัวอย่าง</span>' : '') + '</span></td>' +
+            '<td><b>' + esc(o.customer.name) + '</b><small class="mono">' + esc(phoneText(o.customer.phone)) + '</small><small class="adr">' + esc(addressOf(o)) + '</small></td>' +
+            '<td>' + o.items.map(function (i) { return '<span class="itm">' + esc(i.name) + (i.label ? ' <small>' + esc(i.label) + '</small>' : '') + ' ×<b>' + i.qty + '</b></span>'; }).join('') + '<small class="pcs">' + n + ' ชิ้น' + (o.ship ? ' + ส่ง ' + bt(o.ship) : o.ship == null ? ' รอค่าจัดส่ง' : '') + '</small></td>' +
+            '<td class="r nw"><b class="osum">' + bt(o.total) + '</b><small>' + (o.items.some(function (i) { return i.cost != null; }) ? 'กำไร ' + bt(profitOf(o)) : 'ยังไม่ใส่ต้นทุน') + '</small></td>' +
+            '<td><span class="st ' + o.status + '">' + S.statusLabel(o.status) + '</span><small>' + esc(S.PAY[o.pay] || o.pay) + '</small>' + (o.track ? '<small>พัสดุ ' + esc(o.track) + '</small>' : '') + '</td>' +
+            '<td><div class="acts"><select data-st="' + id + '" aria-label="เปลี่ยนสถานะ ' + id + '"><option value="">— เปลี่ยนเป็น —</option>' + S.STATUS.filter(function (s) { return s.id !== o.status; }).map(function (s) { return '<option value="' + s.id + '">' + s.label + '</option>'; }).join('') + '</select><form data-track="' + id + '"><input aria-label="เลขพัสดุ ' + id + '" placeholder="เลขพัสดุ" value="' + esc(o.track || '') + '" maxlength="40" autocomplete="off"><button class="btn sm">บันทึก</button></form>' + act2('reply', 'ข้อความตอบลูกค้า', id) + act2('ship', 'ใบจัดส่ง', id) + act2('bill', 'ใบเสร็จ', id) + (Net.can('owner') ? act2('del', 'ลบ', id, 'danger') : '') + '</div></td></tr>';
         }
-        q.addEventListener('input', draw); draw();
-        wire(root, { import: importDialog, open: function (b) { orderDialog(b.dataset.id); }, tsv: function () { U.copyText(tsv(list()), 'คัดลอกแล้ว นำไปวางใน Excel หรือ Google Sheets ได้'); },
-          st: function (b) { of.s = b.dataset.s; root.querySelectorAll('[data-act="st"]').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); draw(); } });
+        function draw() {
+          var l = withCost(list()), t = money(l.filter(live)); root.querySelector('#osum').innerHTML = 'แสดง <b>' + l.length + '</b> คำสั่งซื้อ · รายได้รวม <b>' + bt(t.rev) + '</b> · กำไรรวม <b>' + bt(t.profit) + '</b>';
+          out.innerHTML = grid(['วันที่ / เวลา', 'ลูกค้า', 'รายการสินค้า', '>ยอดเงิน', 'สถานะ', 'จัดการ'], l.slice(0, 150).map(row), all.length ? 'ไม่มีคำสั่งซื้อที่ตรงกับเงื่อนไข' : 'ยังไม่มีคำสั่งซื้อ เมื่อลูกค้าสั่ง รายการจะขึ้นที่นี่เอง', 'cards') + (l.length > 150 ? '<p class="hint">แสดง 150 รายการล่าสุด ใช้ช่องค้นหาเพื่อดูรายการเก่า</p>' : '') + (!all.length && !Net.on ? btn('sample', 'ดูด้วยคำสั่งซื้อตัวอย่าง') : ''); U.hold(out);
+        }
+        q.addEventListener('input', draw); sel.addEventListener('change', draw); draw();
+        root.addEventListener('change', function (e) { var id = e.target.dataset.st; if (!id || !e.target.value) return; S.updateOrder(id, { status: e.target.value }); saved(); again(); });
+        root.addEventListener('submit', function (e) { var id = e.target.dataset.track; if (!id) return; e.preventDefault(); S.updateOrder(id, { track: e.target.querySelector('input').value.trim() }); saved(); again(); });
+        wire(root, { import: importDialog, open: function (b) { orderDialog(b.dataset.id); }, sample: function () { addSamples(); again(); }, csv: function () { csv('คำสั่งซื้อ', tsv(list())); },
+          reply: function (b) { U.copyText(replyText(S.order(b.dataset.id)), 'คัดลอกแล้ว นำไปวางในแชทลูกค้าได้'); }, ship: function (b) { paper(shipPaper(S.order(b.dataset.id))); }, bill: function (b) { paper(billPaper(S.order(b.dataset.id))); }, del: function (b) { dropOrder(S.order(b.dataset.id), again); } });
       } };
+  }
+  function act2(act, text, id, cls) { return '<button type="button" class="btn sm ' + (cls || '') + '" data-act="' + act + '" data-id="' + id + '">' + text + '</button>'; }
+  function dropOrder(o, done) { U.confirm({ title: 'ลบคำสั่งซื้อนี้', text: o.id + ' ของ ' + o.customer.name + ' จะถูกลบและกู้คืนไม่ได้ หากเพียงต้องการยกเลิก ให้เปลี่ยนสถานะเป็นยกเลิกแทน', yes: 'ลบคำสั่งซื้อ', danger: true }).then(function (y) { if (y) { S.removeOrders([o.id]); done(); } }); }
+
+  // ---------- พิมพ์ใบจัดส่งและใบเสร็จ ----------
+  // วางเอกสารไว้ในหน้าเดิมแล้วสั่งพิมพ์ ส่วนอื่นของหน้าซ่อนด้วย @media print
+  function paper(html) {
+    var d = document.getElementById('paper'); if (!d) { d = document.createElement('div'); d.id = 'paper'; document.body.appendChild(d); }
+    d.innerHTML = html; var im = d.querySelectorAll('img'); Promise.all([].map.call(im, function (i) { return i.decode().catch(function () {}); })).then(function () { window.print(); });
+  }
+  function sender() { var b = S.brand(); return '<p class="from"><b>ผู้ส่ง:</b> ' + esc([b.name, b.phone].filter(Boolean).join(' · ')) + (b.address ? '<br>' + esc(b.address) : '') + '</p>'; }
+  function paperHead(o, t) { return '<header><div><h1>' + esc(S.brand().name) + '</h1><p>' + t + '</p></div><div><b>' + esc(o.id) + '</b><p>' + U.dateTime(o.at) + '</p></div></header>'; }
+  function shipPaper(o) {
+    return '<article>' + paperHead(o, 'ใบจัดส่งสินค้า') + '<h2>ผู้รับ / ส่งถึง</h2><p class="to">' + esc(o.customer.name) + '<br>โทร. ' + esc(phoneText(o.customer.phone)) + '</p><p class="ad">' + esc(addressOf(o)) + '</p><h2>รายการสินค้า</h2><ul>' + o.items.map(function (i) { return '<li>' + esc(i.name + ' ' + i.label) + ' × ' + i.qty + '</li>'; }).join('') + '</ul>' + (o.pay === 'cod' ? '<p class="to">เก็บเงินปลายทาง ' + baht(o.total) + ' บาท</p>' : '') + (o.note ? '<p>หมายเหตุ: ' + esc(o.note) + '</p>' : '') + sender() + '</article>';
+  }
+  function billPaper(o) {
+    return '<article>' + paperHead(o, 'ใบเสร็จรับเงิน') + '<p>ลูกค้า: <b>' + esc(o.customer.name) + '</b> โทร. ' + esc(phoneText(o.customer.phone)) + '<br>' + esc(addressOf(o)) + '</p><table><thead><tr><th>รายการ</th><th>จำนวน</th><th>ราคา</th><th>รวม</th></tr></thead><tbody>' + o.items.map(function (i) { return '<tr><td>' + esc(i.name + ' ' + i.label) + '</td><td>' + i.qty + '</td><td>' + baht(i.price) + '</td><td>' + baht(i.price * i.qty) + '</td></tr>'; }).join('') + '</tbody><tfoot><tr><td colspan="3">ค่าจัดส่ง</td><td>' + (o.ship == null ? '–' : baht(o.ship)) + '</td></tr><tr class="g"><td colspan="3">ยอดรวม (บาท)</td><td>' + baht(o.total) + '</td></tr></tfoot></table><p>ชำระโดย ' + esc(S.PAY[o.pay] || o.pay) + ' · สถานะ ' + S.statusLabel(o.status) + '</p>' + sender() + '</article>';
+  }
+  // ไฟล์ตารางเปิดใน Excel ได้ทันที ขึ้นต้นด้วย BOM เพื่อให้ภาษาไทยอ่านออก
+  function csv(name, text) {
+    var body = '\ufeff' + text.split('\n').map(function (r) { return r.split('\t').map(function (c) { return /[",]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n'), d = new Date(), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' })); a.download = name + '-' + d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + '.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
   }
   // ช่องที่ขึ้นต้นด้วย = + - @ ใส่ ' นำหน้า กันโปรแกรมตารางอ่านเป็นสูตร
   function cell(x) { x = String(x == null ? '' : x).replace(/[\t\r\n]+/g, ' '); return /^[=+\-@]/.test(x) ? "'" + x : x; }
@@ -174,7 +214,7 @@ window.Admin = (function () {
           if (e.target.id === 'o-tr') S.updateOrder(id, { track: v.trim() }); tot(); saved();
         });
         wire(d, { addr: function () { U.copyText(o.customer.name + '\n' + phoneText(o.customer.phone) + '\n' + addressOf(o), 'คัดลอกที่อยู่แล้ว'); }, reply: function () { U.copyText(replyText(S.order(id)), 'คัดลอกแล้ว นำไปวางในแชทลูกค้าได้'); },
-          del: function () { U.confirm({ title: 'ลบคำสั่งซื้อนี้', text: id + ' ของ ' + o.customer.name + ' จะถูกลบและกู้คืนไม่ได้ หากเพียงต้องการยกเลิก ให้เปลี่ยนสถานะเป็นยกเลิกแทน', yes: 'ลบคำสั่งซื้อ', danger: true }).then(function (y) { if (y) { S.removeOrders([id]); close(); } }); } });
+          del: function () { dropOrder(o, close); } });
       }, onClose: again });
   }
   function importDialog() {
@@ -199,21 +239,38 @@ window.Admin = (function () {
   // สินค้าที่ซ่อนไว้อยู่ท้ายรายการ
   function shownFirst() { var l = S.products(true); return l.filter(function (p) { return !p.hidden; }).concat(l.filter(function (p) { return p.hidden; })); }
   function products() {
-    var all = S.products(true), off = all.filter(function (p) { return p.hidden; }).length, worth = 0, counted = 0; all.forEach(function (p) { p.variants.forEach(function (v) { if (v.stock !== '' && v.stock != null && v.cost !== '' && v.cost != null) { worth += v.stock * v.cost; counted++; } }); });
-    return { title: 'สินค้า', html: headline('สินค้า', 'แสดงหน้าร้าน ' + (all.length - off) + ' รายการ' + (off ? ' · ซ่อนอยู่ ' + off : '') + (counted ? ' · ต้นทุนของที่นับแล้ว ' + baht(worth) + ' บาท' : ''), btn('costs', 'ใส่ต้นทุน', 'list', 'ghost') + btn('add', 'เพิ่มสินค้า', 'plus')) + '<div class="bar2 two2"><div><label class="vh" for="pq">ค้นหาสินค้า</label><input type="search" id="pq" placeholder="ค้นหาชื่อสินค้า" value="' + esc(pf.q) + '" autocomplete="off"></div><div><label class="vh" for="pc">หมวด</label><select id="pc"><option value="">ทุกหมวด</option>' + window.CATS.map(function (c) { return '<option value="' + c.id + '"' + (pf.c === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div></div><ul class="pl" id="pl"></ul>',
+    var all = S.products(true), st = stock(), low = {}; st.low.forEach(function (l) { low[l.p.id] = 1; }); low = Object.keys(low).length;
+    return { title: 'คลัง / สต็อก', html: headline('คลัง / สต็อก', 'จำนวนคงเหลือ ต้นทุน และราคาของสินค้าทุกชิ้น') + '<div class="tl sp0">' + btn('csv', 'ดาวน์โหลดเป็น Excel', 'copy', 'ghost') + btn('costs', 'ใส่ต้นทุน', 'list', 'ghost') + btn('add', 'เพิ่มสินค้า', 'plus') + '</div>' + (low ? '<p class="note warn">มีสินค้าใกล้หมด <b>' + low + '</b> รายการ ควรเติมสต็อก</p>' : '') +
+      '<section class="pn"><div class="flt"><div><label class="vh" for="pq">ค้นหาสินค้า</label><input type="search" id="pq" placeholder="ค้นหาสินค้า" value="' + esc(pf.q) + '" autocomplete="off"></div><div><label class="vh" for="pc">หมวด</label><select id="pc"><option value="">ทุกหมวด</option>' + window.CATS.map(function (c) { return '<option value="' + c.id + '"' + (pf.c === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div></div><div id="pl"></div></section>',
       after: function (root) {
         var q = root.querySelector('#pq'), c = root.querySelector('#pc'), out = root.querySelector('#pl');
+        function range(l) { var a = Math.min.apply(null, l), b = Math.max.apply(null, l); return l.length ? bt(a) + (b > a ? '–' + baht(b) : '') : '–'; }
         function draw() {
           pf.q = q.value; pf.c = c.value; var t = q.value.trim().toLowerCase();
           var l = shownFirst().filter(function (p) { return (!c.value || p.cat === c.value) && (!t || (p.name + ' ' + (p.kw || '')).toLowerCase().indexOf(t) > -1); });
-          out.innerHTML = l.map(function (p) {
-            var st = stateOf(p), n = p.variants.reduce(function (a, v) { var x = S.stockOf(v); return x === Infinity ? a : (a || 0) + x; }, null);
-            return '<li><button type="button" class="pr1" data-act="edit" data-id="' + esc(p.id) + '">' + Shop.thumb(p) + '<span><b>' + esc(p.name) + '</b><small>' + esc(Shop.CAT[p.cat].name) + ' · ' + p.variants.length + ' แบบ' + (S.edited(p.id) ? ' · แก้แล้ว' : '') + (!p.img ? ' <span class="nb">· รอภาพ</span>' : '') + '</small></span><span class="num">' + esc(U.price(p)) + '</span><span class="qt">' + (n == null ? 'ยังไม่นับ' : 'เหลือ ' + n) + '</span><span class="st ' + st[1] + '">' + st[0] + '</span></button></li>';
-          }).join('') || '<li class="note">ไม่พบสินค้านี้</li>'; U.hold(out);
+          out.innerHTML = grid(['#', 'สินค้า', 'หมวด', '>คงเหลือ', '>ต้นทุน', '>ราคาขาย', 'จัดการ'], l.map(function (p, i) {
+            var x = stateOf(p), n = p.variants.reduce(function (a, v) { var s = S.stockOf(v); return s === Infinity ? a : (a || 0) + s; }, null), id = esc(p.id), few = p.variants.some(function (v) { return S.stockOf(v) <= 3; });
+            return '<tr' + (p.hidden ? ' class="off"' : '') + '><td class="mono">' + (i + 1) + '</td><td><span class="pc">' + Shop.thumb(p) + '<span><button type="button" class="pname" data-act="edit" data-id="' + id + '">' + esc(p.name) + '</button><small>' + p.variants.length + ' แบบ' + (!p.img ? ' · รอภาพ' : '') + (x[1] !== 'done' ? ' · ' + x[0] : '') + '</small></span></span></td><td>' + esc(Shop.CAT[p.cat].name) + '</td><td class="r" data-l="คงเหลือ"><b class="stq' + (few ? ' few' : '') + '">' + (n == null ? '–' : n) + '</b>' + (n == null ? '<small>ยังไม่นับ</small>' : '') + '</td><td class="r mono" data-l="ต้นทุน">' + range(p.variants.filter(function (v) { return v.cost != null && v.cost !== ''; }).map(function (v) { return +v.cost; })) + '</td><td class="r mono" data-l="ราคาขาย">' + range(S.priced(p).map(function (v) { return v.price; })) + '</td><td><div class="acts flow">' + act2('edit', 'แก้ไข', id, 'ghost') + act2('hide', p.hidden ? 'แสดง' : 'ซ่อน', id, 'ghost') + act2('fill', '+สต็อก', id) + (p.added ? act2('del', 'ลบ', id, 'danger') : '') + '</div></td></tr>';
+          }), 'ไม่พบสินค้านี้', 'cards'); U.hold(out);
         }
         q.addEventListener('input', draw); c.addEventListener('change', draw); draw();
-        wire(root, { edit: function (b) { productDialog(b.dataset.id); }, add: function () { productDialog(null); }, costs: costDialog });
+        wire(root, { edit: function (b) { productDialog(b.dataset.id); }, add: function () { productDialog(null); }, costs: costDialog, fill: function (b) { stockDialog(b.dataset.id); },
+          hide: function (b) { var p = S.product(b.dataset.id); saved(S.saveProduct(p.id, { hidden: !p.hidden })); again(); },
+          del: function (b) { var p = S.product(b.dataset.id); U.confirm({ title: 'ลบสินค้านี้', text: p.name + ' จะหายจากร้าน', yes: 'ลบ', danger: true }).then(function (y) { if (y) { S.resetProduct(p.id); again(); } }); },
+          csv: function () { csv('คลังสินค้า', [['สินค้า', 'แบบ', 'หมวด', 'คงเหลือ', 'ต้นทุน', 'ราคาขาย', 'สถานะ']].concat([].concat.apply([], shownFirst().map(function (p) { return p.variants.map(function (v) { var n = S.stockOf(v); return [p.name, label(v), Shop.CAT[p.cat].name, n === Infinity ? '' : n, v.cost, v.price, p.hidden ? 'ซ่อน' : 'ขายอยู่']; }); }))).map(function (r) { return r.map(cell).join('\t'); }).join('\n')); } });
       } };
+  }
+  // รับของเข้า: บวกจากจำนวนเดิม แบบที่ยังไม่นับเริ่มจาก 0
+  function addStock(id, more) {
+    var p = S.product(id); return S.saveProduct(id, { variants: p.variants.map(function (v) { var o = Object.assign({}, v), n = more[v.id]; delete o.cost; if (n) o.stock = Math.max(0, (v.stock == null || v.stock === '' ? 0 : +v.stock) + n); return o; }) });
+  }
+  function stockDialog(id) {
+    var p = S.product(id); if (!p) return;
+    U.dialog({ key: 'stock ' + id, title: 'เพิ่มสต็อก ' + p.name, cls: 'small', body: '<form class="stack" id="stf">' + p.variants.map(function (v, i) { var n = S.stockOf(v); return '<div class="f"><label for="sk' + i + '">' + esc(label(v) || 'จำนวน') + ' <small class="muted">' + (n === Infinity ? 'ยังไม่นับ' : 'เหลือ ' + n) + '</small></label><input type="number" id="sk' + i + '" data-v="' + esc(v.id) + '" min="0" step="1" inputmode="numeric" placeholder="จำนวนที่รับเข้า"></div>'; }).join('') + '<p class="hint">ต้องการลดหรือแก้จำนวน ให้กดแก้ไขสินค้า</p></form>', foot: btn('go', 'เพิ่มสต็อก', 'plus'),
+      init: function (d, close) {
+        function go() { var m = {}, any; d.querySelectorAll('[data-v]').forEach(function (i) { var n = Math.floor(+i.value); if (n > 0) { m[i.dataset.v] = n; any = 1; } }); if (!any) return d.querySelector('input').focus(); saved(addStock(id, m)); close(); }
+        d.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); go(); }); wire(d, { go: go });
+      }, onClose: again });
   }
   // ใส่ต้นทุนหลายแบบพร้อมกัน ข้อความในช่องแก้เองได้ หรือวางทับด้วยไฟล์ต้นทุนที่เตรียมไว้
   function costDialog() {
@@ -348,27 +405,37 @@ window.Admin = (function () {
       } };
   }
 
-  // ---------- ข้อความจากเว็บ ----------
+  // ---------- กล่องข้อความ ----------
+  // ซ้ายรายชื่อ ขวาบทสนทนา ข้อความที่พิมพ์ค้างไว้เก็บแยกตามลูกค้า หน้าโหลดใหม่ก็ไม่หาย
+  var cb = { k: '', tab: 'wait', q: '', d: {} };
   function chatPage() {
-    var l = S.chats();
-    return { title: 'ข้อความ', html: headline('ข้อความ', 'ลูกค้าส่งจากปุ่มสอบถามร้านในเว็บ คำตอบของร้านขึ้นในกล่องเดิมของลูกค้า') + (l.length ? '<ul class="ol ct">' + l.map(function (t) {
-      var x = t.m[t.m.length - 1] || { t: '', w: 'c' };
-      return '<li><button type="button" class="or" data-talk="' + esc(t.k) + '"><span><b>' + esc(t.name || 'ลูกค้าในเว็บ') + '</b><small>' + esc(t.phone ? phoneText(t.phone) : 'ไม่ได้ฝากเบอร์') + '</small></span><span class="o3">' + (x.w === 's' ? 'ร้าน: ' : '') + esc(x.t || 'ส่งรูป') + '</span><span><small>' + U.dateTime(t.at) + '</small></span><span class="o5">' + (t.wait ? '<span class="st new">ยังไม่ได้ตอบ</span>' : '') + '</span></button></li>';
-    }).join('') + '</ul>' : '<section class="pn first"><div class="empty">' + icon('chat', 54) + '<h2>ยังไม่มีข้อความ</h2><p>เมื่อลูกค้าส่งข้อความ จะขึ้นที่นี่เองพร้อมเสียงแจ้ง</p></div></section>'),
-      after: function (root) { root.addEventListener('click', function (e) { var b = e.target.closest('[data-talk]'); if (b) talkDialog(b.dataset.talk); }); } };
-  }
-  function talkDialog(k) {
-    function find() { return S.chats().find(function (x) { return x.k === k; }); }
-    var t = find(); if (!t) return;
-    U.dialog({ key: 'talk ' + k, title: t.name || 'ลูกค้าในเว็บ', cls: 'chatbox reply', body: (t.phone ? '<p><a href="tel:' + esc(t.phone.replace(/[^\d+]/g, '')) + '">' + esc(phoneText(t.phone)) + '</a></p>' : '<p class="muted">ลูกค้าไม่ได้ฝากเบอร์ไว้ จะเห็นคำตอบเมื่อเปิดเว็บอีกครั้ง</p>') + '<ul class="talk shop" id="tk-log"></ul><div class="f"><label for="tk-r">ตอบลูกค้า</label><textarea id="tk-r" rows="3" maxlength="1000"></textarea></div>',
-      foot: '<button type="button" class="link dl" data-act="del">ลบบทสนทนา</button>' + btn('send', 'ส่งคำตอบ', 'chat'),
-      init: function (d, close) {
-        var ul = d.querySelector('#tk-log'), r = d.querySelector('#tk-r');
-        function draw() { var x = find(); if (!x || !ul.isConnected) { window.removeEventListener('talk', draw); return; } ul.innerHTML = Shop.bubbles(x.m); ul.lastElementChild.scrollIntoView({ block: 'nearest' }); }
-        draw(); window.addEventListener('talk', draw); r.focus();
-        wire(d, { send: function () { var v = r.value.trim(); if (!v) { r.focus(); return; } S.chatReply(k, v, new Date().toISOString()); r.value = ''; draw(); },
-          del: function () { U.confirm({ title: 'ลบบทสนทนานี้', text: 'ข้อความทั้งหมดของ ' + (t.name || 'ลูกค้ารายนี้') + ' จะถูกลบและกู้คืนไม่ได้', yes: 'ลบ', danger: true }).then(function (y) { if (y) { S.chatRemove(k); close(); } }); } });
-      }, onClose: again });
+    var l = S.chats(), now = new Date(); now.setHours(0, 0, 0, 0); var w7 = new Date(now - 6 * 864e5), today = 0, who = 0, seven = 0, words = {};
+    var TALK = ['ราคา', 'ค่าส่ง', 'จัดส่ง', 'พัสดุ', 'โอน', 'ปลายทาง', 'วิธีใช้', 'อย.', 'ของแถม', 'สั่งซื้อ', 'สมัคร'].concat(S.products().map(function (p) { return p.name; }));
+    l.forEach(function (t) { var hit; t.m.forEach(function (x) { if (x.w !== 'c') return; var d = new Date(x.at); if (d >= now) { today++; hit = 1; } if (d >= w7) seven++; TALK.forEach(function (k) { if ((x.t || '').toLowerCase().indexOf(k.toLowerCase()) > -1) words[k] = (words[k] || 0) + 1; }); }); if (hit) who++; });
+    var top = Object.keys(words).sort(function (a, b) { return words[b] - words[a]; }).slice(0, 12);
+    return { title: 'กล่องข้อความออนไลน์', html: headline('กล่องข้อความออนไลน์', 'ลูกค้าทักจากปุ่มแชทในเว็บ คำตอบของร้านขึ้นในกล่องเดิมของลูกค้า') +
+      '<div class="tiles soft">' + tile('ข้อความวันนี้', baht(today), 'จากลูกค้า') + tile('ลูกค้าวันนี้', baht(who), 'คนที่ทักมา') + tile('7 วันล่าสุด', baht(seven), 'ข้อความ') + tile('ลูกค้าทั้งหมด', baht(l.length), 'บทสนทนา') + '</div>' +
+      (top.length ? '<section class="pn soft spb"><h2>คำที่ถามบ่อย</h2><p class="kws">' + top.map(function (k) { return '<span><b>' + esc(k) + '</b> ' + words[k] + '</span>'; }).join('') + '</p></section>' : '') +
+      '<div class="inbox"><div class="ccl"><label class="vh" for="iq">ค้นหา</label><input type="search" id="iq" placeholder="ค้นหาชื่อ เบอร์ หรือข้อความ" value="' + esc(cb.q) + '" autocomplete="off"><div class="ctabs">' + [['wait', 'รอตอบ'], ['all', 'ทั้งหมด']].map(function (x) { return '<button type="button" class="btn sm ghost" data-act="tab" data-t="' + x[0] + '" aria-pressed="' + (cb.tab === x[0]) + '">' + x[1] + ' (' + l.filter(function (t) { return x[0] === 'all' || t.wait; }).length + ')</button>'; }).join('') + '</div><ul id="cvl"></ul></div><section class="thr" id="thr" aria-label="บทสนทนา"></section></div>',
+      after: function (root) {
+        var ul = root.querySelector('#cvl'), box = root.querySelector('#thr'), q = root.querySelector('#iq'); if (!l.some(function (t) { return t.k === cb.k; })) cb.k = '';
+        function find() { return S.chats().find(function (x) { return x.k === cb.k; }); }
+        function names() {
+          cb.q = q.value; var s = cb.q.trim().toLowerCase(), r = S.chats().filter(function (t) { return (cb.tab === 'all' || t.wait || t.k === cb.k) && (!s || [t.name, t.phone].concat(t.m.map(function (x) { return x.t; })).join(' ').toLowerCase().indexOf(s) > -1); });
+          ul.innerHTML = r.map(function (t) { var x = t.m[t.m.length - 1] || { t: '', w: 'c' }; return '<li><button type="button" data-act="talk" data-talk="' + esc(t.k) + '"' + (t.k === cb.k ? ' aria-current="true"' : '') + '><span><b>' + esc(t.name || 'ลูกค้าในเว็บ') + '</b>' + (t.wait ? '<em>' + t.wait + '</em>' : '') + '</span><small class="ls">' + (x.w === 's' ? 'ร้าน: ' : '') + esc(x.t || 'ส่งรูป') + '</small><small>' + U.dateTime(t.at) + '</small></button></li>'; }).join('') || '<li class="emp">' + (l.length ? 'ไม่มีข้อความที่รอตอบ' : 'ยังไม่มีข้อความ') + '</li>';
+        }
+        function thread() {
+          var t = find(); if (!t) { box.innerHTML = '<p class="emp">เลือกลูกค้าทางซ้ายเพื่ออ่านและตอบข้อความ</p>'; return; }
+          box.innerHTML = '<header><b>' + esc(t.name || 'ลูกค้าในเว็บ') + '</b>' + (t.phone ? '<a href="tel:' + esc(t.phone.replace(/[^\d+]/g, '')) + '">' + esc(phoneText(t.phone)) + '</a>' : '<small>ไม่ได้ฝากเบอร์</small>') + '<button type="button" class="link dl" data-act="drop">ลบ</button></header><ul class="talk shop" id="tk-log"></ul><form class="rb"><label class="vh" for="tk-r">ตอบลูกค้า</label><textarea id="tk-r" rows="2" maxlength="1000" placeholder="พิมพ์ข้อความตอบลูกค้า">' + esc(cb.d[t.k] || '') + '</textarea><button class="btn">ส่ง</button></form>'; log();
+        }
+        function log() { var t = find(), g = box.querySelector('#tk-log'); if (t && g) { g.innerHTML = Shop.bubbles(t.m); g.scrollTop = g.scrollHeight; } }
+        function fresh() { if (!ul.isConnected) { window.removeEventListener('talk', fresh); return; } names(); log(); }
+        names(); thread(); window.addEventListener('talk', fresh); q.addEventListener('input', names);
+        box.addEventListener('input', function (e) { if (e.target.id === 'tk-r') cb.d[cb.k] = e.target.value; });
+        box.addEventListener('submit', function (e) { e.preventDefault(); var r = box.querySelector('#tk-r'), v = r.value.trim(); if (!v) return r.focus(); S.chatReply(cb.k, v, new Date().toISOString()); r.value = ''; delete cb.d[cb.k]; names(); log(); marks('chat'); r.focus(); });
+        wire(root, { talk: function (b) { cb.k = b.dataset.talk; names(); thread(); if (window.innerWidth < 961) box.scrollIntoView({ block: 'start' }); else box.querySelector('#tk-r').focus(); }, tab: function (b) { cb.tab = b.dataset.t; root.querySelectorAll('.ctabs button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); names(); },
+          drop: function () { var t = find(); if (t) U.confirm({ title: 'ลบบทสนทนานี้', text: 'ข้อความทั้งหมดของ ' + (t.name || 'ลูกค้ารายนี้') + ' จะถูกลบและกู้คืนไม่ได้', yes: 'ลบ', danger: true }).then(function (y) { if (y) { S.chatRemove(t.k); cb.k = ''; again(); } }); } });
+      } };
   }
 
   // ---------- แชท LINE ----------
@@ -400,7 +467,7 @@ window.Admin = (function () {
         'ไปที่ <b>ตั้งค่า</b> แล้ว <b>ตั้งค่าการตอบกลับ</b> เปิด <b>แชท</b>',
         'กด <b>≡</b> ไปที่ <b>ตั้งค่าผู้ใช้</b> แล้ว <b>การแจ้งเตือน</b> เปิดแจ้งเตือนข้อความใหม่',
         'คัดลอกไอดีที่ขึ้นต้นด้วย @ จากแอป มาใส่ในช่องด้านบน แล้วกดทดสอบ',
-        Net.on ? '' : 'ให้ลูกค้าทุกคนใช้ได้ ไปที่ <a href="#admin-shop">ตั้งค่าร้าน</a> แล้วคัดลอกไฟล์เผยแพร่'
+        Net.on ? '' : 'ให้ลูกค้าทุกคนใช้ได้ ไปที่ <a href="#admin-shop">ตั้งค่าเว็บไซต์</a> แล้วคัดลอกไฟล์เผยแพร่'
       ].filter(Boolean).map(function (x) { return '<li><span>' + x + '</span></li>'; }).join('') + '</ol></section></div><div>' +
       '<section class="pn"><h2>ข้อความเข้าร้านอย่างไร</h2><ul class="flow">' + [
         Net.on ? ['ลูกค้าพิมพ์ในเว็บแล้วกดส่งถึงร้าน', 'ข้อความเข้าเมนูข้อความในหลังบ้าน ตอบกลับได้จากที่นั่น'] : null,
@@ -423,17 +490,26 @@ window.Admin = (function () {
   }
 
   // ---------- ลูกค้า ----------
+  var cf = '';
   function customers() {
-    var by = {}; S.orders().forEach(function (o) { var k = String(o.customer.phone).replace(/\D/g, '') || o.customer.name, c = by[k] || (by[k] = { name: o.customer.name, phone: o.customer.phone, n: 0, sum: 0, at: o.at, where: o.address && o.address.province, sample: o.sample }); if (live(o)) { c.n++; c.sum += o.subtotal; } if (o.at > c.at) c.at = o.at; });
-    var list = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.sum - a.sum; });
-    return { title: 'ลูกค้า', html: headline('ลูกค้า', list.length ? list.length + ' คน เรียงตามยอดซื้อ' : '', list.length ? btn('copy', 'คัดลอกเป็นตาราง', 'list', 'ghost') : '') + (list.length ? '<div class="tw"><table class="tb"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>จังหวัด</th><th class="r">คำสั่งซื้อ</th><th class="r">ยอดซื้อ</th><th>ล่าสุด</th></tr></thead><tbody>' + list.map(function (c) { return '<tr><td><b>' + esc(c.name) + '</b></td><td><a href="tel:' + esc(String(c.phone).replace(/[^\d+]/g, '')) + '">' + esc(phoneText(c.phone)) + '</a></td><td>' + esc(c.where || '-') + '</td><td class="r">' + c.n + '</td><td class="r">' + baht(c.sum) + '</td><td>' + U.date(c.at) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<section class="pn first"><div class="empty">' + icon('users', 54) + '<h2>ยังไม่มีลูกค้า</h2><p>รายชื่อจะขึ้นเองจากคำสั่งซื้อ</p></div></section>') + members(),
-      after: function (root) { wire(root, memberActs()); wire(root, { copy: function () { U.copyText([['ชื่อ', 'เบอร์', 'จังหวัด', 'คำสั่งซื้อ', 'ยอดซื้อ', 'ล่าสุด']].concat(list.map(function (c) { return [c.name, phoneText(c.phone), c.where, c.n, c.sum, U.date(c.at)]; })).map(function (r) { return r.map(cell).join('\t'); }).join('\n')); } }); } };
+    var by = {}, cats = {}; S.orders().forEach(function (o) { var k = String(o.customer.phone).replace(/\D/g, '') || o.customer.name, c = by[k] || (by[k] = { name: o.customer.name, phone: o.customer.phone, n: 0, sum: 0, at: o.at, where: o.address && o.address.province, got: {} }); if (live(o)) { c.n++; c.sum += o.subtotal; o.items.forEach(function (i) { var p = S.product(i.pid), g = p ? Shop.CAT[p.cat].name : 'อื่น ๆ'; c.got[i.name] = (c.got[i.name] || 0) + i.qty; cats[g] = (cats[g] || 0) + i.qty; }); } if (o.at > c.at) c.at = o.at; });
+    var list = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.sum - a.sum; }), buyers = list.filter(function (c) { return c.n; }), sum = buyers.reduce(function (n, c) { return n + c.sum; }, 0), n = buyers.reduce(function (a, c) { return a + c.n; }, 0), names = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; });
+    function has(c) { return Object.keys(c.got).map(function (k) { return k + ' ×' + c.got[k]; }).join(', '); }
+    return { title: 'สรุปลูกค้า', html: headline('สรุปลูกค้า', 'ใครซื้ออะไรบ้าง และยอดซื้อต่อคน ไม่นับคำสั่งซื้อที่ยกเลิก', list.length ? btn('csv', 'ดาวน์โหลดเป็น Excel', 'copy', 'ghost') : '') +
+      '<div class="tiles soft">' + tile('ลูกค้าทั้งหมด', baht(buyers.length), 'มีคำสั่งซื้ออย่างน้อย 1') + tile('รายได้รวม', bt(sum), 'ไม่รวมค่าจัดส่ง') + tile('ออเดอร์ทั้งหมด', baht(n), 'ไม่นับที่ยกเลิก') + tile('เฉลี่ยต่อลูกค้า', bt(buyers.length ? Math.round(sum / buyers.length) : 0), 'บาท/คน') + '</div>' +
+      '<section class="pn soft"><h2>ขายดีตามหมวด</h2><p class="hint">จำนวนชิ้นที่ลูกค้าซื้อในแต่ละหมวด</p>' + (names.length ? '<ul class="hbars">' + names.map(function (k) { return '<li><span>' + esc(k) + '</span><i><b style="width:' + (cats[k] / cats[names[0]] * 100).toFixed(1) + '%"></b></i><em>' + cats[k] + ' ชิ้น</em></li>'; }).join('') + '</ul>' : '<p class="muted">ยังไม่มีการขาย</p>') + '</section>' +
+      '<section class="pn soft sp"><h2>ลูกค้า (จัดอันดับตามยอดซื้อ)</h2><label class="vh" for="cq">ค้นหาลูกค้า</label><input type="search" id="cq" placeholder="ค้นหาชื่อ เบอร์ หรือใครซื้อสินค้าอะไร" value="' + esc(cf) + '" autocomplete="off"><div id="cl"></div></section>' + members(),
+      after: function (root) {
+        var q = root.querySelector('#cq'), out = root.querySelector('#cl');
+        function draw() { cf = q.value; var t = cf.trim().toLowerCase(); out.innerHTML = grid(['อันดับ', 'ชื่อ', 'โทร', 'จังหวัด', 'ซื้ออะไร', '>คำสั่งซื้อ', '>ยอดรวม', 'ล่าสุด'], list.map(function (c, i) { return !t || [c.name, c.phone, phoneText(c.phone), has(c)].join(' ').toLowerCase().indexOf(t) > -1 ? '<tr><td class="mono">' + (i + 1) + '</td><td><b>' + esc(c.name) + '</b></td><td class="nw"><a href="tel:' + esc(String(c.phone).replace(/[^\d+]/g, '')) + '">' + esc(phoneText(c.phone)) + '</a></td><td>' + esc(c.where || '–') + '</td><td class="gt">' + esc(has(c) || '–') + '</td><td class="r mono">' + c.n + '</td><td class="r mono">' + bt(c.sum) + '</td><td class="nw">' + U.date(c.at) + '</td></tr>' : ''; }).filter(Boolean), list.length ? 'ไม่พบลูกค้าที่ค้นหา' : 'ยังไม่มีลูกค้า รายชื่อจะขึ้นเองจากคำสั่งซื้อ'); U.hold(out); }
+        q.addEventListener('input', draw); draw(); wire(root, memberActs());
+        wire(root, { csv: function () { csv('ลูกค้า', [['ชื่อ', 'เบอร์', 'จังหวัด', 'ซื้ออะไร', 'คำสั่งซื้อ', 'ยอดซื้อ', 'ล่าสุด']].concat(list.map(function (c) { return [c.name, phoneText(c.phone), c.where, has(c), c.n, c.sum, U.date(c.at)]; })).map(function (r) { return r.map(cell).join('\t'); }).join('\n')); } });
+      } };
   }
-
   // ---------- สมาชิก ----------
   function members() {
     var l = S.members(); if (!Net.on || !l.length) return '';
-    return '<section class="pn" style="margin-top:26px"><h2>สมาชิก ' + l.length + ' คน</h2><div class="tw"><table class="tb"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>เข้าสู่ระบบด้วย</th><th>สมัครเมื่อ</th><th></th></tr></thead><tbody>' + l.map(function (m) { return '<tr><td><span class="who">' + (m.photo ? '<img src="' + esc(m.photo) + '" alt="" width="40" height="40" loading="lazy">' : '') + '<b>' + esc(m.name) + '</b></span></td><td>' + esc(phoneText(m.phone)) + '</td><td>' + esc(['เบอร์', m.user, m.email, m.google && 'Google'].filter(Boolean).join(', ')) + '</td><td>' + U.date(m.at) + '</td><td><button type="button" class="btn sm ghost" data-act="mpass" data-m="' + m.id + '">ตั้งรหัสชั่วคราว</button> <button type="button" class="link" data-act="mdel" data-m="' + m.id + '">ลบ</button></td></tr>'; }).join('') + '</tbody></table></div><p class="hint">ลูกค้าลืมรหัสผ่าน ให้โทรกลับเบอร์ที่สมัครไว้ก่อน แล้วค่อยบอกรหัสชั่วคราว</p></section>';
+    return '<section class="pn soft sp"><h2>สมาชิก ' + l.length + ' คน</h2><div class="tw"><table class="tb"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>เข้าสู่ระบบด้วย</th><th>สมัครเมื่อ</th><th></th></tr></thead><tbody>' + l.map(function (m) { return '<tr><td><span class="who">' + (m.photo ? '<img src="' + esc(m.photo) + '" alt="" width="40" height="40" loading="lazy">' : '') + '<b>' + esc(m.name) + '</b></span></td><td>' + esc(phoneText(m.phone)) + '</td><td>' + esc(['เบอร์', m.user, m.email, m.google && 'Google'].filter(Boolean).join(', ')) + '</td><td>' + U.date(m.at) + '</td><td><button type="button" class="btn sm ghost" data-act="mpass" data-m="' + m.id + '">ตั้งรหัสชั่วคราว</button> <button type="button" class="link" data-act="mdel" data-m="' + m.id + '">ลบ</button></td></tr>'; }).join('') + '</tbody></table></div><p class="hint">ลูกค้าลืมรหัสผ่าน ให้โทรกลับเบอร์ที่สมัครไว้ก่อน แล้วค่อยบอกรหัสชั่วคราว</p></section>';
   }
   function memberActs() {
     function find(b) { return S.members().find(function (m) { return m.id === b.dataset.m; }); }
@@ -475,7 +551,7 @@ window.Admin = (function () {
   function sw(id, label, on) { return '<label class="sw"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span>' + label + '</span></label>'; }
   function settings() {
     var b = S.brand(), s = b.shipping, p = b.pay, prov = Object.keys(s.byProvince || {});
-    return { title: 'ตั้งค่าร้าน', html: headline('ตั้งค่าร้าน', 'ระบบบันทึกให้ทันทีเมื่อแก้ไข') + '<div class="ag two1"><div><section class="pn stack"><h2>ค่าจัดส่ง</h2><div class="opt"><label><input type="radio" name="smode" id="s-tell" value="tell"' + (s.mode !== 'flat' ? ' checked' : '') + '><span>ร้านแจ้งภายหลัง<small>ลูกค้าจะเห็นข้อความ ร้านแจ้งก่อนชำระเงิน</small></span></label><label><input type="radio" name="smode" id="s-flat" value="flat"' + (s.mode === 'flat' ? ' checked' : '') + '><span>คิดอัตราเดียวทุกจังหวัดทุกอำเภอ<small>ระบบคำนวณให้เมื่อสั่งซื้อ</small></span></label></div><div id="s-more" class="stack"' + (s.mode === 'flat' ? '' : ' hidden') + '><div class="grid2">' + input('s-fee', 'ค่าจัดส่งต่อคำสั่งซื้อ (บาท)', s.fee == null ? '' : s.fee, 'number', 'ใส่ 0 หากจัดส่งฟรีทุกพื้นที่') + input('s-free', 'ยอดสั่งซื้อขั้นต่ำสำหรับจัดส่งฟรี', +s.freeOver || '', 'number', 'เว้นว่างได้หากไม่มี') + '</div><details class="tv"' + (prov.length ? ' open' : '') + '><summary>กำหนดอัตราต่างกันบางจังหวัด' + (prov.length ? ' ' + prov.length + ' จังหวัด' : ' (ไม่บังคับ)') + '</summary><ul class="pvl">' + (prov.length ? prov.map(function (x) { return '<li><span>' + esc(x) + '</span><span class="num">' + baht(s.byProvince[x]) + ' บาท</span><button type="button" class="ib" data-act="rmp" data-p="' + esc(x) + '" aria-label="ลบ ' + esc(x) + '">' + icon('trash') + '</button></li>'; }).join('') : '<li class="muted">ทุกจังหวัดใช้อัตราเดียวกัน</li>') + '</ul><div class="addp"><div class="f"><label for="s-prov">จังหวัด</label><select id="s-prov"><option value="">กำลังโหลด</option></select></div><div class="f"><label for="s-pf">ค่าจัดส่ง</label><input type="number" id="s-pf" min="0" inputmode="numeric"></div>' + btn('addp', 'เพิ่ม', 'plus', 'ghost') + '</div></details></div>' + sw('s-pick', 'รับสินค้าที่ร้านได้', b.pickup.on) + '<div id="s-pickw"' + (b.pickup.on ? '' : ' hidden') + '><p class="hint">ลูกค้าที่เลือกรับที่ร้านไม่ต้องใส่ที่อยู่จัดส่ง</p>' + input('s-place', 'จุดรับสินค้า', b.pickup.place) + '</div></section>' +
+    return { title: 'ตั้งค่าเว็บไซต์', html: headline('ตั้งค่าเว็บไซต์', 'ระบบบันทึกให้ทันทีเมื่อแก้ไข') + '<div class="ag two1"><div><section class="pn stack"><h2>ค่าจัดส่ง</h2><div class="opt"><label><input type="radio" name="smode" id="s-tell" value="tell"' + (s.mode !== 'flat' ? ' checked' : '') + '><span>ร้านแจ้งภายหลัง<small>ลูกค้าจะเห็นข้อความ ร้านแจ้งก่อนชำระเงิน</small></span></label><label><input type="radio" name="smode" id="s-flat" value="flat"' + (s.mode === 'flat' ? ' checked' : '') + '><span>คิดอัตราเดียวทุกจังหวัดทุกอำเภอ<small>ระบบคำนวณให้เมื่อสั่งซื้อ</small></span></label></div><div id="s-more" class="stack"' + (s.mode === 'flat' ? '' : ' hidden') + '><div class="grid2">' + input('s-fee', 'ค่าจัดส่งต่อคำสั่งซื้อ (บาท)', s.fee == null ? '' : s.fee, 'number', 'ใส่ 0 หากจัดส่งฟรีทุกพื้นที่') + input('s-free', 'ยอดสั่งซื้อขั้นต่ำสำหรับจัดส่งฟรี', +s.freeOver || '', 'number', 'เว้นว่างได้หากไม่มี') + '</div><details class="tv"' + (prov.length ? ' open' : '') + '><summary>กำหนดอัตราต่างกันบางจังหวัด' + (prov.length ? ' ' + prov.length + ' จังหวัด' : ' (ไม่บังคับ)') + '</summary><ul class="pvl">' + (prov.length ? prov.map(function (x) { return '<li><span>' + esc(x) + '</span><span class="num">' + baht(s.byProvince[x]) + ' บาท</span><button type="button" class="ib" data-act="rmp" data-p="' + esc(x) + '" aria-label="ลบ ' + esc(x) + '">' + icon('trash') + '</button></li>'; }).join('') : '<li class="muted">ทุกจังหวัดใช้อัตราเดียวกัน</li>') + '</ul><div class="addp"><div class="f"><label for="s-prov">จังหวัด</label><select id="s-prov"><option value="">กำลังโหลด</option></select></div><div class="f"><label for="s-pf">ค่าจัดส่ง</label><input type="number" id="s-pf" min="0" inputmode="numeric"></div>' + btn('addp', 'เพิ่ม', 'plus', 'ghost') + '</div></details></div>' + sw('s-pick', 'รับสินค้าที่ร้านได้', b.pickup.on) + '<div id="s-pickw"' + (b.pickup.on ? '' : ' hidden') + '><p class="hint">ลูกค้าที่เลือกรับที่ร้านไม่ต้องใส่ที่อยู่จัดส่ง</p>' + input('s-place', 'จุดรับสินค้า', b.pickup.place) + '</div></section>' +
       (Net.on ? '<section class="pn stack"><h2>การสั่งซื้อ</h2>' + sw('s-mem', 'ต้องเป็นสมาชิกก่อนสั่งซื้อ', b.membersOnly) + '<p class="hint">ปิดไว้ ใครก็สั่งซื้อได้ ไม่ว่าเปิดหรือปิด ลูกค้าต้องใส่ที่อยู่จัดส่งก่อนสั่งซื้อเสมอ</p></section>' : '') +
       '<section class="pn stack"><h2>ข้อความในร้าน</h2><div class="f"><label for="s-ret">เงื่อนไขการคืนสินค้า</label><textarea id="s-ret" rows="3" maxlength="600">' + esc(b.returns) + '</textarea></div>' + input('s-lead', 'ระยะเวลาจัดส่ง', b.leadTime, 'text', '', 'เช่น จัดส่งภายใน 1-2 วันทำการ') + (Net.on ? '' : sw('s-draft', 'โหมดร่าง แสดงป้ายรอข้อมูลในหน้าร้าน', b.draft)) + '</section></div><div>' +
       '<section class="pn stack"><h2>วิธีรับชำระเงิน</h2>' + sw('p-pp', 'พร้อมเพย์', p.promptpay.on) + '<div class="stack in2" id="w-pp"' + (p.promptpay.on ? '' : ' hidden') + '>' + input('p-ppid', 'เบอร์โทรศัพท์หรือเลขบัตรประชาชนที่ผูกไว้', p.promptpay.id, 'text') + '<p class="err" id="e-ppid" role="alert"></p>' + input('p-ppname', 'ชื่อบัญชี', p.promptpay.name) + '<div id="ppqr"></div></div>' + sw('p-bk', 'โอนเข้าบัญชีธนาคาร', p.bank.on) + '<div class="stack in2" id="w-bk"' + (p.bank.on ? '' : ' hidden') + '>' + input('p-bkb', 'ธนาคาร', p.bank.bank) + input('p-bkn', 'เลขบัญชี', p.bank.no) + input('p-bka', 'ชื่อบัญชี', p.bank.name) + '</div>' + sw('p-cod', 'เก็บเงินปลายทาง', p.cod.on) + '</section>' +
@@ -517,5 +593,5 @@ window.Admin = (function () {
   // เปิดกล่องเดิมคืน จากชื่อที่กล่องนั้นใส่ไว้
   function open(key) { var k = key.split(' '); ({ order: orderDialog, product: productDialog, costs: costDialog, import: importDialog, restore: restore }[k[0]] || function () {})(k[1]); }
 
-  return { open: open, head: function () { loadNotes(); return head(); }, marks: marks, page: page, tsv: tsv, replyText: replyText, askList: askList, addSamples: addSamples, kit: { headline: headline, btn: btn, wire: wire, input: input, sw: sw, again: again, tile: tile, cell: cell, phoneText: phoneText, addressOf: addressOf } };
+  return { open: open, head: function () { loadNotes(); return head(); }, marks: marks, page: page, tsv: tsv, replyText: replyText, askList: askList, addSamples: addSamples, kit: { headline: headline, btn: btn, wire: wire, input: input, sw: sw, again: again, tile: tile, bt: bt, grid: grid, csv: csv, addStock: addStock, cell: cell, phoneText: phoneText, addressOf: addressOf } };
 })();

@@ -38,7 +38,7 @@ function clean(b) {
 function free(list, m, id) { for (const k of ['phone', 'user', 'email']) if (m[k] && list.some((x) => x.id !== id && x[k] === m[k])) throw new Stop(409, k + '-used'); }
 
 export async function add(b, google) {
-  const m = clean(b), pass = google ? null : hashPass(good(b.password)); let made;
+  const m = clean(b); if (!google && !m.email) throw new Stop(400, 'email'); if (!google && !m.user) throw new Stop(400, 'user'); const pass = google ? null : hashPass(good(b.password)); let made;
   await update('members', (d) => {
     d = d || { secret: randomBytes(32).toString('base64url'), list: [] }; const day = thai().slice(0, 10), n = d.day === day ? d.n : 0;
     if (google && d.list.some((x) => x.g === google.sub)) throw new Stop(409, 'google-used'); free(d.list, m);

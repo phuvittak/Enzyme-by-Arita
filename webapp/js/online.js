@@ -90,8 +90,9 @@ window.Net = (function () {
   }
   // สิทธิ์ของคนที่เข้าหลังบ้านอยู่ หน้าตัวอย่างที่ไม่มีเซิร์ฟเวอร์เห็นได้ทุกหน้า
   function can(k) { return !on || !me || me.owner || (k !== 'owner' && me.can.indexOf(k) > -1); }
+  function who() { return !on || !me ? { owner: true, name: '' } : me; }
   function staff(b) { return admin(b); }
-  document.addEventListener('click', function (e) { if (e.target.closest('[data-leave]')) leave(); });
+  document.addEventListener('click', function (e) { if (e.target.closest('[data-leave]')) { if (pending()) U.toast('<span>กำลังบันทึกอยู่ กรุณารอสักครู่</span>'); else leave(); } });
   function older() { all = true; return load().then(redraw); }
   function typing() { var a = document.activeElement; return !!document.querySelector('dialog.dlg') || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
   function redraw() { window.App.brandChanged(); window.App.refresh(); }
@@ -147,7 +148,7 @@ window.Net = (function () {
   // หน้าแรกของ #admin เมื่อยังไม่ได้เข้าสู่ระบบ ลิงก์ตั้งรหัสคือ #admin-setup-… อ่านแล้วลบออกจากแถบที่อยู่ทันที
   function gate(sub) {
     var m = /^setup-([\w-]{20,})$/.exec(sub); if (m) { token = m[1]; history.replaceState(null, '', '#admin'); }
-    return { title: 'หลังบ้าน', html: '<section class="wrap band"><div class="gate"><h1 tabindex="-1">หลังบ้าน</h1><div id="gate-in"><p class="muted">กำลังเปิด</p></div></div></section>', after: function (root) {
+    return { title: 'หลังบ้าน', html: '<section class="gatew"><div class="gate"><a class="logo" href="#home">' + U.mark(S.brand(), 58) + '<span>' + U.esc(S.brand().name) + '</span></a><h1 tabindex="-1">ระบบหลังร้าน</h1><div id="gate-in"><p class="muted">กำลังเปิด</p></div></div></section>', after: function (root) {
       var box = root.querySelector('#gate-in');
       function show(text, kind) { box.innerHTML = '<p class="lead2">' + text + '</p>' + (kind ? form(kind) : '<button type="button" class="btn" id="g-re">ลองอีกครั้ง</button>'); if (kind) wireForm(box, kind, begin); else box.querySelector('#g-re').addEventListener('click', function () { location.reload(); }); }
       if (down) return show('ตอนนี้ติดต่อที่เก็บข้อมูลของร้านไม่ได้');
@@ -175,5 +176,5 @@ window.Net = (function () {
       } });
   }
 
-  return { can: can, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

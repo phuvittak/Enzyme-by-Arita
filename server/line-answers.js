@@ -10,7 +10,7 @@ export const hello = (t) => /^((สวัสดี|หวัดดี|ฮัล�
 
 // อาการที่ต้องไปโรงพยาบาล ตอบทันทีทุกครั้ง แม้กำลังสั่งซื้อหรือรอแอดมิน
 const URGENT = /เจ็บ(แน่น)?(หน้า)?อก|แน่นหน้าอก|หายใจ(ไม่ออก|ลำบาก|ไม่สะดวก|ไม่ทัน)|หน้ามืด|(หน้า|ปาก|ตา|คอ)บวม|ใจสั่น|ซึมลง|หมดสติ|เป็นลม|ช็อก(?!โก)|น้ำตาลตก/;
-export const urgent = (x, t) => (URGENT.test(t) ? x.Answers.fill(x.Answers.item('k5-symptom').a) : '');
+export const urgent = (x, t) => (URGENT.test(t) ? x.Answers.fill(x.Answers.item('symptom').a) : '');
 
 // เรื่องของคำสั่งซื้อรายคนหรือปัญหาของสินค้าที่ได้รับ ต้องให้แอดมินดู
 const ADMIN = /ยกเลิก|(เปลี่ยน|แก้).{0,6}(ที่อยู่|เบอร์|ชื่อ|ออเดอร์|ออร์เดอร์|คำสั่งซื้อ|รายการ|จำนวน)|(ส่ง|ได้|สั่ง)(ของ)?ผิด|ไม่ครบ|(ไม่|ไม่ได้)(ได้)?รับ(ของ|สินค้า|พัสดุ)|ไม่ได้ของ|(ของ|สินค้า|ขวด|กล่อง|ซอง|กระปุก).{0,6}(แตก|หาย|เสีย|ชำรุด|รั่ว|หมดอายุ)|(โอน|จ่าย|ชำระ).{0,10}(แล้ว|ไม่ได้|ผิด|ไม่ผ่าน|ไม่เข้า|เกิน|ขาด)|คืนเงิน|เคลม|ใบกำกับ|ใบเสร็จ|สั่ง(ซื้อ|ของ)?ไป|(สั่ง|ซื้อ)(ไป)?แล้ว|โทรกลับ/;
@@ -29,19 +29,21 @@ const HERE = {
   track: () => ({ track: true })
 };
 // ตอบแล้วลูกค้าต้องส่งรายละเอียดต่อ ให้แอดมินคุยเอง
-const HAND = new Set(['dealer', 'wholesale', 'returns']);
+const HAND = new Set(['wholesale', 'returns']);
 
 // เรื่องของสินค้าบอกหัวข้อก่อน ลูกค้าจะได้รู้ว่าคำตอบหมายถึงสินค้าใด
 const said = (x, f) => (f.g === 'order' ? '' : f.q + '\n\n') + x.Answers.fill(f.a);
 
 // คืน { text, list, cats, track, hand, care, quick } หรือ null เมื่อต้องให้แอดมินตอบ
+// mute = เรื่องที่รู้ว่าระบบไม่มีข้อมูล ให้แอดมินตอบ (รายการ TO_SHOP ใน webapp/data/faq.js)
 export function look(x, t) {
   const A = x.Answers, r = A.find(t, { max: 1, sure: true }), f = r.faq && r.faq[0]; if (r.own) return { text: r.own };
+  if (r.shop && r.shop.a) return { text: A.fill(r.shop.a) + '\nแอดมินจะตอบกลับในแชทนี้', care: true, hand: true };
   if (f && f.care) return { text: said(x, f), care: true }; if (ADMIN.test(t)) return null;
   if (r.prices) return { text: r.prices.map((p) => { const v = x.S.priced(p); return `${p.name}\n` + (v.length ? v.map((i) => `${[i.group, i.label].filter(Boolean).join(' ')} ${C.baht(i.price)} บาท`).join('\n') : 'ร้านอยู่ระหว่างกำหนดราคา แอดมินจะแจ้งในแชทนี้'); }).join('\n\n'), list: r.prices, price: true };
   const b = bare(t), named = BUY.test(t) ? A.named(t) : b.length > 2 || /^k5$/i.test(b) ? A.search(b) : [];
   if (named.length && !(ASKING.test(t) && !BUY.test(t))) return { text: 'กดเลือกจำนวนในการ์ดได้เลย', list: named.slice(0, 6) };
-  if (!f) return null; if (HERE[f.id] && !(f.id === 'how-order' && x.S.brand().membersOnly)) return HERE[f.id](x, t);
+  if (r.shop) return { mute: true }; if (!f) return null; if (HERE[f.id] && !(f.id === 'how-order' && x.S.brand().membersOnly)) return HERE[f.id](x, t);
   const one = f.p && f.p.length === 1 && x.S.product(f.p[0]), cat = f.g !== 'order' && C.shownCats(x).some((c) => c.id === f.g);
   return { text: said(x, f), hand: HAND.has(f.id), quick: one && !one.hidden ? C.post('ดูสินค้านี้', 'see|' + one.id) : cat ? C.post('ดูสินค้าหมวดนี้', 'cat|' + f.g) : home };
 }

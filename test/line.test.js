@@ -109,11 +109,16 @@ test('ตอบคำถามทั่วไปด้วยคำตอบช�
   r = await type('k5-2 ราคา', W); assert.ok(r[0].text.includes('1,290 บาท') && datas(r).includes('add|k5-2|20|1'));
   r = await type('อยากได้ยาสีฟันค่ะ', W); assert.ok(datas(r).includes('add|neo-sci|1|1'));
   r = await type('มีเก็บปลายทางไหม', W); assert.match(r[0].text, /ยังไม่มีบริการเก็บเงินปลายทาง/); assert.ok(!r[0].text.includes('หน้าถัดไป'));
-  r = await type('เป็นโรคไตกินได้ไหม', W); assert.match(r[0].text, /ไม่ใช่ยา/); assert.ok(!datas(r).some((d) => /^(add|cat|see)/.test(d)), 'เรื่องสุขภาพไม่ชวนซื้อ');
+  r = await type('เป็นโรคไตกินได้ไหม', 'U' + '7'.repeat(31) + 'a'); assert.match(r[0].text, /ไม่ใช่ยา/); assert.ok(!datas(r).some((d) => /^(add|cat|see)/.test(d)), 'เรื่องสุขภาพไม่ชวนซื้อ');
   r = await type('กินยังไงคะ', W); assert.match(r[0].text, /^K5 แคปซูล รับประทานอย่างไร/);
   await act(['saveReplies', { rules: [{ k: 'ค่าส่ง, ปิดรอบ', a: 'รอบนี้ปิดวันศุกร์' }] }]); assert.equal((await type('ค่าส่งเท่าไหร่คะ', W))[0].text, 'รอบนี้ปิดวันศุกร์');
   await act(['saveReplies', { none: 'เดี๋ยวแอดมินมาตอบ', rules: [] }]); assert.equal((await type('ขอบคุณค่ะ', W)).length, 0); assert.equal((await type('โอเคค่ะ', W)).length, 0);
   await act(['saveProduct', 'wash-wax', { hidden: true }]); assert.match(text(await type('น้ำยาล้างรถมีไหม', W)), /เดี๋ยวแอดมินมาตอบ/);
+});
+test('เรื่องที่ร้านไม่ได้ให้ข้อมูล ระบบไม่ตอบเอง ส่งให้แอดมิน', async () => {
+  const ask = (t, n) => type(t, 'U' + String(n).padStart(32, 'c')), list = ['K5-1 กินยังไง', 'กี่วันเห็นผล', 'K5-2 แก้เมาค้างไหม', 'K5-3 ช่วยเรื่องฮอร์โมนไหม', 'เจลล้างหน้าช่วยสิวไหม', 'ยาสระผมช่วยผมร่วงไหม', 'เป็นตัวแทนได้ไหม', 'ส่งกี่วันคะ'];
+  for (const [n, t] of list.entries()) assert.match(text(await ask(t, n)), /^เดี๋ยวแอดมินมาตอบ/, t);
+  const r = await ask('กิน K5 คู่กับยาเบาหวานได้ไหม', 50); assert.equal(r.length, 1); assert.match(r[0].text, /^สินค้าของร้านไม่ใช่ยา [^\n]+ไม่ควรหยุดยาเอง\nแอดมินจะตอบกลับในแชทนี้$/); assert.equal((await ask('ค่าส่งเท่าไร', 50)).length, 0, 'ส่งให้แอดมินแล้ว ระบบเงียบ');
 });
 test('ไม่มีคำตอบ ส่งต่อแอดมินครั้งเดียวแล้วเงียบ กดเลือกสินค้าแล้วกลับมาตอบ', async () => {
   const X = 'U' + '8'.repeat(32); let r = await type('ขอใบกำกับภาษีได้ไหมคะ', X); assert.match(text(r), /เดี๋ยวแอดมินมาตอบ[\s\S]*เลือกหมวดสินค้า/);
@@ -123,7 +128,7 @@ test('ไม่มีคำตอบ ส่งต่อแอดมินคร�
 });
 test('ถามระหว่างสั่งซื้อ ตอบแล้วถามข้อเดิมต่อ ตอนรอโอนก็ไม่หลุด', async () => {
   const Y = 'U' + '9'.repeat(32); await tap('add|k5-2|20|1', Y); await tap('go', Y); let r = await type('ค่าส่งเท่าไรคะ', Y); assert.match(r[0].text, /50 บาท[\s\S]*\(1\/6\) ชื่อ/);
-  await type('สมหญิง ใจดี', Y); r = await type('ส่งกี่วันคะ', Y); assert.match(r[0].text, /เลขพัสดุ[\s\S]*\(2\/6\) เบอร์/); await type('0899999999', Y); r = await type('99/1 หมู่ 5 ต.ในเมือง อ.เมือง จ.ขอนแก่น 40000', Y); const ok = datas(r).find((d) => d.startsWith('ok|')); assert.ok(ok);
+  await type('สมหญิง ใจดี', Y); r = await type('ส่งกี่วันคะ', Y); assert.match(r[0].text, /แอดมินจะตอบ[\s\S]*\(2\/6\) เบอร์/, 'ร้านยังไม่ได้ตั้งระยะเวลาจัดส่ง ระบบไม่เดาแทน'); await type('0899999999', Y); r = await type('99/1 หมู่ 5 ต.ในเมือง อ.เมือง จ.ขอนแก่น 40000', Y); const ok = datas(r).find((d) => d.startsWith('ok|')); assert.ok(ok);
   assert.match((await type('มีเก็บปลายทางไหม', Y))[0].text, /พร้อมเพย์/); await tap(ok, Y); r = await type('ค่าส่งเท่าไร', Y); assert.ok(r[0].text.includes('50 บาท') && datas(r).includes('owe'));
   r = await tap('track', Y); assert.match(r[0].altText, /ORD-\S+ รอชำระเงิน/); assert.match(all(r), /ยอดรวม 1,340 บาท/); assert.match((await photo(Y))[0].text, /ได้รับสลิปแล้ว/); assert.equal((await type('ส่งกี่วันคะ', Y)).length, 0, 'รอแอดมินตรวจสลิป ไม่ตอบแทรก');
   assert.match((await type('ของถึงไหนแล้ว', 'U' + 'a'.repeat(32)))[0].altText, /ยังไม่มีคำสั่งซื้อจากแชทนี้/);

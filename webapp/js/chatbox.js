@@ -16,7 +16,7 @@ window.ChatBox = (function () {
   }
   function draw() {
     if (!box) return; var l = log(), ul = box.querySelector('.cb-log'), now = JSON.stringify(l); dot(); if (now === sig && ul.firstChild) return; sig = now;
-    ul.innerHTML = l.length ? l.map(bubble).join('') : '<li class="hi"><p>' + esc(S.replies().hi || 'พิมพ์ข้อความด้านล่าง หรือเลือกคำถาม') + '</p><div class="pk">' + ['ค่าจัดส่งเท่าไร', 'สั่งซื้ออย่างไร', 'กี่วันได้รับสินค้า'].map(function (q) { return '<button type="button" data-q>' + q + '</button>'; }).join('') + '</div></li>';
+    ul.innerHTML = l.length ? l.map(bubble).join('') : '<li class="hi"><p>' + esc(S.replies().hi || 'พิมพ์ข้อความด้านล่าง หรือเลือกคำถาม') + '</p><div class="pk">' + ['ค่าจัดส่งเท่าไร', 'สั่งซื้ออย่างไร', S.brand().leadTime ? 'กี่วันได้รับสินค้า' : 'ชำระเงินได้ทางใดบ้าง'].map(function (q) { return '<button type="button" data-q>' + q + '</button>'; }).join('') + '</div></li>';
     var last = ul.lastElementChild; ul.scrollTop = l.length && last ? Math.max(0, last.offsetTop - 90) : 0;
     box.querySelector('.cb-who').hidden = !!(window.Member.me() || sent().length);
   }

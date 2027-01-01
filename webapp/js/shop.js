@@ -46,9 +46,13 @@ window.Shop = (function () {
     if (r.own) return '<div class="hit"><p>' + esc(r.own).replace(/\n/g, '<br>') + '</p></div>';
     if (r.prices) return r.prices.map(priceHit).join('');
     if (faq.length) return faq.map(function (f) { return '<div class="hit' + (f.care ? ' care' : '') + '"><h3>' + U.th(f.q) + '</h3><p>' + answer(f) + '</p>' + (f.p && f.p.length === 1 ? '<a class="link" href="#p-' + f.p[0] + '">ดูสินค้านี้ ' + icon('next', 18) + '</a>' : '') + '</div>'; }).join('');
+    var send = '<button type="button" class="link" data-chat="' + esc(q) + '">ส่งคำถามนี้ให้ร้าน ' + icon('next', 18) + '</button>';
+    // เรื่องที่ร้านต้องตอบเอง ในกล่องแชทข้อความถึงร้านแล้ว จึงไม่ต้องมีปุ่มส่ง
+    if (r.shop && r.shop.a) return '<div class="hit care"><p>' + U.th(fill(r.shop.a)) + '</p>' + (o.quiet ? '<p>ร้านจะตอบกลับในแชทนี้</p>' : send) + '</div>';
+    if (r.shop && !o.quiet) { S.logAsk(q); return '<div class="hit"><h3>เรื่องนี้ให้ร้านตอบโดยตรง</h3><p>ส่งคำถามนี้ไว้ ร้านจะตอบกลับทางแชท</p>' + send + '</div>'; }
     if (r.products) return '<div class="hit"><h3>สินค้าที่เกี่ยวข้อง</h3><p>' + r.products.map(function (p) { return '<a href="#p-' + p.id + '">' + esc(p.name) + '</a> ' + esc(U.price(p)); }).join('<br>') + '</p></div>';
     if (o.quiet) return ''; S.logAsk(q);
-    return '<div class="hit"><h3>ยังไม่มีคำตอบสำหรับคำถามนี้</h3><p>ลองใช้คำที่สั้นลง หรือส่งคำถามนี้ให้ร้านตอบ</p><button type="button" class="link" data-chat="' + esc(q) + '">ส่งคำถามนี้ให้ร้าน ' + icon('next', 18) + '</button></div>';
+    return '<div class="hit"><h3>ยังไม่มีคำตอบสำหรับคำถามนี้</h3><p>ลองใช้คำที่สั้นลง หรือส่งคำถามนี้ให้ร้านตอบ</p>' + send + '</div>';
   }
   function askForm(id, val) { return '<form class="askform" data-ask><label class="vh" for="' + id + '">พิมพ์คำถาม</label><input type="search" id="' + id + '" name="q" placeholder="เช่น ค่าจัดส่งเท่าไร" autocomplete="off" value="' + esc(val || '') + '"><button class="btn">ค้นหาคำตอบ</button></form>'; }
 
@@ -96,7 +100,7 @@ window.Shop = (function () {
   function feature(p, h) {
     return '<div class="feat"><div class="wrap"><div class="stage">' + flag(p) + pic(p) + '</div><div class="side"><' + h + '><a href="#p-' + p.id + '">' + U.th(p.name) + '</a></' + h + '><p>' + U.th(p.type) + '</p><ul>' + p.variants.map(function (v) {
       return '<li><span>' + esc([v.group, v.label].filter(Boolean).join(' ')) + '</span><b>' + (v.price == null ? U.ASK : baht(v.price) + ' บาท') + '</b>' + (v.price == null ? '<a class="btn ghost sm" href="#p-' + p.id + '">ดูรายละเอียด</a>' : S.canBuy(p, v) ? '<button type="button" class="btn sm" data-add="' + p.id + '/' + v.id + '">เพิ่มลงตะกร้า<span class="vh"> ' + esc(p.name + ' ' + v.label) + '</span></button>' : '<button class="btn sm" disabled>สินค้าหมด</button>') + '</li>';
-    }).join('') + '</ul>' + times(p) + (p.warn && p.warn[0] ? '<p class="small">' + U.th(p.warn[0]) + '</p>' : '') + '<a class="link" href="#p-' + p.id + '">ดูวิธีใช้และคำเตือน ' + icon('next', 18) + '</a></div></div></div>';
+    }).join('') + '</ul>' + times(p) + (p.warn && p.warn[0] ? '<p class="small">' + U.th(p.warn[0]) + '</p>' : '') + '<a class="link" href="#p-' + p.id + '">' + ((p.how || []).length || p.mix || p.times ? 'ดูวิธีใช้' : 'ดูรายละเอียด') + ' ' + icon('next', 18) + '</a></div></div></div>';
   }
   function shelf(id) {
     var c = CAT[id], items = byCat(id); if (!items.length) return '';
@@ -115,8 +119,8 @@ window.Shop = (function () {
     return { title: b.name, html: html };
   }
   function askSection() {
-    var top = ['k5-how', 'k5-med', 'ship', 'reg', 'returns'].map(function (id) { return window.FAQ.find(function (f) { return f.id === id; }); });
-    return '<section class="band" style="padding-top:0"><div class="wrap askbox"><div><h2>สอบถามก่อนสั่งซื้อ</h2><p style="margin-top:6px">พิมพ์คำถามสั้น ๆ ระบบจะแสดงคำตอบที่ร้านเตรียมไว้</p>' + askForm('ask-home') + '<div class="hits" id="hits" aria-live="polite"></div><p style="margin-top:14px"><button type="button" class="btn ghost" data-chat="">' + icon('chat') + 'สอบถามร้านโดยตรง</button></p></div><div><div class="qas">' + top.map(function (f) { return qa(f); }).join('') + '</div><p><a class="link" href="#help">คำถามทั้งหมด ' + window.FAQ.length + ' ข้อ ' + icon('next', 18) + '</a></p></div></div></section>';
+    var all = A.list(), top = ['k5-how', 'ship', 'pay', 'reg', 'returns'].map(function (id) { return all.find(function (f) { return f.id === id; }); }).filter(Boolean);
+    return '<section class="band" style="padding-top:0"><div class="wrap askbox"><div><h2>สอบถามก่อนสั่งซื้อ</h2><p style="margin-top:6px">พิมพ์คำถามสั้น ๆ ระบบจะแสดงคำตอบที่ร้านเตรียมไว้</p>' + askForm('ask-home') + '<div class="hits" id="hits" aria-live="polite"></div><p style="margin-top:14px"><button type="button" class="btn ghost" data-chat="">' + icon('chat') + 'สอบถามร้านโดยตรง</button></p></div><div><div class="qas">' + top.map(function (f) { return qa(f); }).join('') + '</div><p><a class="link" href="#help">คำถามทั้งหมด ' + all.length + ' ข้อ ' + icon('next', 18) + '</a></p></div></div></section>';
   }
 
   // ---------- หน้าสินค้าทั้งหมด ----------
@@ -156,7 +160,7 @@ window.Shop = (function () {
   function product(id) {
     var p = S.product(id); if (!p || p.hidden) return notFound();
     var c = CAT[p.cat], first = p.variants.find(function (v) { return S.canBuy(p, v); }) || p.variants[0], buyable = p.variants.some(function (v) { return S.canBuy(p, v); });
-    var imgs = p.img ? [p.img].concat(p.more || []) : [], b = S.brand(), steps = p.how || [], faq = window.FAQ.filter(function (f) { return (f.p || []).indexOf(p.id) > -1 && !(f.how && steps.length); });
+    var imgs = p.img ? [p.img].concat(p.more || []) : [], b = S.brand(), steps = p.how || [], faq = A.list().filter(function (f) { return (f.p || []).indexOf(p.id) > -1 && !(f.how && steps.length); });
     var groups = []; p.variants.forEach(function (v) { var g = groups.find(function (x) { return x.n === (v.group || ''); }); if (!g) groups.push(g = { n: v.group || '', v: [] }); g.v.push(v); });
     var ask = (p.ask || []).filter(function (a) { return !(S.get('askDone', {})[p.id] || []).includes(a); });
     var warn = (p.supplement ? window.SUPPLEMENT_WARN : []).concat(p.warn || []);
@@ -167,6 +171,7 @@ window.Shop = (function () {
     var facts = '<section><h2>ข้อมูลสินค้า</h2><dl class="kv">' + (p.facts || []).concat([['แบบที่จำหน่าย', groups.map(function (g) { return (g.n ? g.n + ' ' : '') + g.v.map(function (v) { return v.label; }).join(', '); }).join(' และ ')], ['หมวดสินค้า', c.name]]).map(function (f) { return '<div><dt>' + esc(f[0]) + '</dt><dd>' + U.th(f[1]) + '</dd></div>'; }).join('') + '</dl></section>';
     var care = warn.length ? '<section class="caut"><h2>คำเตือน</h2><ul>' + warn.map(function (w) { return '<li>' + U.th(w) + '</li>'; }).join('') + '</ul></section>' : '';
     var asked = faq.length ? '<section><h2>คำถามเกี่ยวกับสินค้านี้</h2><div class="qas">' + faq.map(function (f) { return qa(f); }).join('') + '</div></section>' : '';
+    var lone = how && !plan && !care && !asked; // ไม่มีอะไรไว้ฝั่งขวา ให้ข้อมูลสินค้าไปอยู่ตรงนั้น
     var html = '<article><div class="pdp"><div class="show ' + p.cat + '">' + flag(p) + '<p class="incat"><a href="#shop-' + p.cat + '">' + U.th(c.name) + '</a></p><div class="stage" id="stage">' + pic(p) + '</div><div class="board"></div>' + (p.imgNote ? '<p class="imgnote">' + U.th(p.imgNote) + '</p>' : '') + (imgs.length > 1 ? '<div class="thumbs">' + imgs.map(function (s, i) { return '<button type="button" data-img="' + esc(s) + '" aria-pressed="' + (!i) + '" aria-label="ภาพที่ ' + (i + 1) + '"><img src="' + esc(s) + '" alt=""></button>'; }).join('') + '</div>' : '') + '</div>' +
       '<div class="buy"><nav class="crumb" aria-label="เส้นทาง"><a href="#shop">สินค้า</a><span aria-hidden="true">/</span><a href="#shop-' + p.cat + '">' + U.th(c.name) + '</a></nav><h1 tabindex="-1" style="font-size:clamp(28px,3.4vw,40px)">' + U.th(p.name) + '</h1><p>' + U.th(p.type) + (p.variants.length === 1 ? ' · ' + esc(p.variants[0].label) : '') + '</p>' +
       '<p class="big" id="price" aria-live="polite"></p><p class="muted" id="unit"></p>' +
@@ -177,7 +182,7 @@ window.Shop = (function () {
       '<ul class="also"><li>' + icon('truck') + '<span>' + U.th(ship) + '</span></li><li>' + icon('chat') + '<button type="button" class="link" id="askthis" data-chat="">สอบถามสินค้านี้</button></li></ul>' +
       (b.draft && ask.length ? '<p class="need"><b>รอข้อมูลจากร้าน</b> ' + ask.map(U.th).join(' · ') + '</p>' : '') + '</div></div>' +
       '<div class="band"><div class="wrap info ' + p.cat + '">' +
-      '<div>' + how + facts + (longer ? '' : care) + '</div><div>' + plan + (longer ? care : '') + asked + '</div></div></div></article>';
+      '<div>' + how + (lone ? '' : facts) + (longer ? '' : care) + '</div><div>' + (lone ? facts : '') + plan + (longer ? care : '') + asked + '</div></div></div></article>';
     var more = byCat(p.cat).filter(function (x) { return x.id !== p.id; });
     if (more.length) html += '<section class="shelf ' + p.cat + '"><div class="wrap hd" style="padding-bottom:6px"><h2>สินค้าอื่นในหมวดเดียวกัน</h2></div><ul class="row" tabindex="0" aria-label="สินค้าอื่นในหมวดเดียวกัน">' + more.map(card).join('') + '</ul></section>';
     if (buyable) html += '<div class="stick" id="stick"><b><span id="price2"></span>' + (p.variants.length > 1 ? '<small id="var2"></small>' : '') + '</b><button type="button" class="btn" data-buy="add">เพิ่มลงตะกร้า</button></div>';
@@ -426,7 +431,7 @@ window.Shop = (function () {
   // ---------- ถาม-ตอบและติดต่อ ----------
   function help() {
     var b = S.brand(), c = contacts(b), G = window.FAQ_GROUPS;
-    function group(g) { return '<section><h2>' + U.th(g.name) + '</h2><div class="qas">' + window.FAQ.filter(function (f) { return f.g === g.id; }).map(function (f) { return qa(f); }).join('') + '</div></section>'; }
+    function group(g) { return '<section><h2>' + U.th(g.name) + '</h2><div class="qas">' + A.list().filter(function (f) { return f.g === g.id; }).map(function (f) { return qa(f); }).join('') + '</div></section>'; }
     return { title: 'ถาม-ตอบ', html: '<section class="shelf k5" style="padding-bottom:clamp(30px,4vw,48px)"><div class="wrap"><h1 tabindex="-1">สอบถามก่อนสั่งซื้อ</h1><p style="margin-top:4px">พิมพ์คำถามสั้น ๆ ระบบจะแสดงคำตอบจากข้อมูลที่ร้านเตรียมไว้</p><div style="max-width:640px">' + askForm('ask-help') + '<div class="hits" id="hits" aria-live="polite"></div></div></div></section>' +
       '<section class="wrap band"><div class="info faqs"><div>' + G.slice(0, 2).map(group).join('') + '</div><div>' + G.slice(2).map(group).join('') + '</div></div></section>' +
       '<section class="band" style="background:var(--tint)" id="contact"><div class="wrap contact"><div><h2>ติดต่อร้าน</h2>' + (c.length ? '<dl class="kv">' + c.map(function (x) { return '<div><dt>' + esc(x.name) + '</dt><dd>' + (x.href ? '<a href="' + esc(x.href) + '"' + (/^https/.test(x.href) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(x.text) + '</a>' : esc(x.text)) + '</dd></div>'; }).join('') + '</dl>' : '<p style="margin-top:8px">ร้านอยู่ระหว่างเตรียมช่องทางติดต่อ</p>') +

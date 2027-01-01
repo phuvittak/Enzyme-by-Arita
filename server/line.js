@@ -125,14 +125,14 @@ async function track(x, s, user) {
 // ---------- ตอบคำถามทั่วไป ----------
 // คืน null เมื่อไม่มีคำตอบที่ตรง
 async function ask(x, s, user, t) {
-  const r = look(x, t); if (!r) return null; if (r.track) return track(x, s, user); if (r.hand) { x.need = true; hold(s, CHAT); }
+  const r = look(x, t); if (!r || r.mute) return null; if (r.track) return track(x, s, user); if (r.hand) { x.need = true; hold(s, CHAT); }
   if (r.care) return [C.say(r.text, C.quick(TALK))]; const q = C.quick(s.cart.length ? CART : null, r.quick || HOME, TALK);
   if (r.list || r.cats) s.hi = Date.now(); return r.list ? [C.say(r.text), ...C.items(x, r.list, 'สินค้า', q)] : r.cats ? [C.say(r.text), C.cats(x, q)] : [C.say(r.text, q)];
 }
 // ไม่มีคำตอบ บอกครั้งเดียวว่าแอดมินจะตอบ แล้วเงียบให้แอดมินคุย
 function pass(x, s, ...buttons) { const on = held(s); x.need = true; later(s); return on ? [] : [C.say(x.S.replies().none.trim() || 'ขอบคุณสำหรับข้อความ แอดมินจะตอบกลับในแชทนี้', C.quick(...buttons, HOME))]; }
 // ถามระหว่างกรอกข้อมูล ตอบสั้น ๆ แล้วถามข้อเดิมต่อ การสั่งซื้อไม่หลุด
-function aside(x, t) { const r = ASKING.test(t) && look(x, t); return r && !r.track && (!r.list || r.price) ? r.text : ''; }
+function aside(x, t) { const r = ASKING.test(t) && look(x, t); if (r && (r.hand || r.mute)) x.need = true; if (r && r.mute) return 'เรื่องนี้แอดมินจะตอบในแชทนี้'; return r && !r.track && (!r.list || r.price) ? r.text : ''; }
 
 // ---------- หน้าแรก แอดมิน สมาชิก ----------
 function home(x, s, hi) {

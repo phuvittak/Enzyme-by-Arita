@@ -24,8 +24,8 @@ window.Answers = (function () {
       if (k === 'line') return b.line ? ' LINE' : 'แชท';
       if (k === 'pay') return 'ขณะนี้รับชำระโดย ' + S.payOptions().map(function (o) { return o.label + ' (' + o.note + ')'; }).join(' และ ');
       if (k === 'done') return (b.membersOnly ? 'ต้องเข้าสู่ระบบสมาชิกก่อนสั่งซื้อ ' : '') + (S.payOptions()[0].id === 'later' ? 'กดยืนยัน คำสั่งซื้อส่งถึงร้านทันที ร้านจะแจ้งเลขบัญชีหลังยืนยันยอด' : 'กดยืนยัน โอนเงินตามยอด แล้วแนบสลิปในหน้าถัดไป ร้านจะได้รับคำสั่งซื้อเมื่อแนบสลิปแล้ว');
-      if (k === 'lead') return b.leadTime || 'ร้านจะแจ้งวันจัดส่งเมื่อยืนยันคำสั่งซื้อ และส่งเลขพัสดุให้ทางแชท';
-      if (k === 'returns') return b.returns || 'หากใช้แล้วไม่เป็นไปตามที่แจ้งไว้ สามารถคืนสินค้าได้ โดยสินค้าต้องยังใช้ไม่หมด กรุณาติดต่อร้านก่อนส่งคืนทุกครั้ง';
+      if (k === 'lead') return b.leadTime || '';
+      if (k === 'returns') return b.returns || 'หากใช้แล้วไม่เป็นไปตามที่แจ้งไว้ สามารถคืนสินค้าได้ โดยสินค้าต้องยังใช้ไม่หมด';
       if (k === 'contact') { var c = contacts(b).map(function (x) { return x.name + ' ' + x.text; }); return c.length ? c.join(' · ') : 'ร้านอยู่ระหว่างเตรียมช่องทางติดต่อ'; }
       return all;
     });
@@ -73,15 +73,23 @@ window.Answers = (function () {
   function ask(q, sure) {
     var n = norm(q); if (n.length < 2) return [];
     var c = core(q), g = grams(c), gl = Object.keys(g).length || 1, short = n.replace(HIDES, '|');
-    var scored = window.FAQ.map(function (f) {
+    var all = window.FAQ.concat(window.TO_SHOP).map(function (f) {
       var s = 0, t = grams(core(f.q)), key; f.k.split(' ').forEach(function (w) { w = norm(w); if (w.length > 1 && (w.length > 2 ? n : short).indexOf(w) > -1) s += w.length; }); key = s;
       s += Object.keys(g).filter(function (x) { return t[x]; }).length / gl * 7;
       (f.p || []).forEach(function (id) { var p = S.product(id); if (p && n.indexOf(norm(p.name)) > -1) s += 5; });
-      return { f: f, s: sure && key < (c.length > 6 ? 3 : 2) ? 0 : s + (f.care && s > 5 ? 2 : 0) };
-    }).filter(function (x) { return x.s >= 4; }).sort(function (a, b) { return b.s - a.s; });
-    if (scored.length && gone(scored[0].f)) return [];
-    return scored.filter(function (x) { return x.s >= scored[0].s * .6 && !gone(x.f); }).slice(0, 3).map(function (x) { return x.f; });
+      return { f: f, key: key, s: (sure && key < (c.length > 6 ? 3 : 2)) || (!key && toShop(f)) ? 0 : s + (f.care && s > 5 ? 2 : 0) };
+    }).sort(function (a, b) { return b.s - a.s; }), scored = all.filter(function (x) { return x.s >= 4; });
+    // เรื่องใน TO_SHOP มาก่อนคำตอบอื่นเสมอ แม้ถามปนกับวิธีใช้หรือชื่อสินค้า และเรื่องสุขภาพมาก่อนเรื่องอื่น
+    var hand = all.filter(function (x) { return x.key >= 3 && window.TO_SHOP.indexOf(x.f) > -1 && !gone(x.f); }).sort(function (a, b) { return !!b.f.care - !!a.f.care || b.key - a.key; });
+    if (hand.length) return [hand[0].f];
+    if (!scored.length || gone(scored[0].f)) return [];
+    var near = scored.filter(function (x) { return x.s >= scored[0].s * .6 && !gone(x.f); });
+    return toShop(near[0].f) ? [near[0].f] : near.filter(function (x) { return !toShop(x.f); }).slice(0, 3).map(function (x) { return x.f; });
   }
+  // เรื่องที่ร้านต้องตอบเอง: อยู่ในรายการ TO_SHOP หรือร้านยังไม่ได้ตั้งค่าที่คำตอบต้องใช้
+  function toShop(f) { return window.TO_SHOP.indexOf(f) > -1 || !!f.need && !S.brand()[f.need]; }
+  // ข้อที่แสดงให้ลูกค้าอ่านได้
+  function list() { return window.FAQ.filter(function (f) { return !toShop(f) && !gone(f); }); }
   // ข้อของสินค้าที่ร้านซ่อนไว้ทั้งหมด ไม่ตอบ เพราะลูกค้าซื้อไม่ได้
   function gone(f) { return !!(f.p && f.p.length) && f.p.every(function (id) { var p = S.product(id); return !p || p.hidden; }); }
   // ถามราคาพร้อมชื่อสินค้า ให้ตอบราคาของสินค้านั้นโดยตรง หากเป็นคำกว้างที่ตรงเกิน 3 รายการ ให้หาจากคำถาม-คำตอบแทน
@@ -102,12 +110,12 @@ window.Answers = (function () {
     var n = norm(q), hit = (rules || S.replies().rules).find(function (r) { return r.a.trim() && r.k.split(',').some(function (k) { k = norm(k); return k.length > 1 && n.indexOf(k) > -1; }); });
     return hit ? hit.a.trim() : '';
   }
-  // คืนอย่างใดอย่างหนึ่ง: own ข้อความที่ร้านตั้งเอง, prices สินค้าที่ถามราคา, faq ข้อที่ตรง, products สินค้าที่ชื่อตรง หรือว่างเมื่อไม่พบ
+  // คืนอย่างใดอย่างหนึ่ง: own ข้อความที่ร้านตั้งเอง, prices สินค้าที่ถามราคา, faq ข้อที่ตรง, shop เรื่องที่ให้ร้านตอบเอง (มี a เฉพาะเรื่องความปลอดภัย), products สินค้าที่ชื่อตรง หรือว่างเมื่อไม่พบ
   function find(q, o) {
     o = o || {}; var max = o.max || 3, mine = ownReply(q, o.rules), r = mine ? null : askedPrices(q); if (mine) return { own: mine };
-    if (r.length) return { prices: r.slice(0, max) }; r = ask(q, o.sure); if (r.length) return { faq: r.slice(0, max) };
+    if (r.length) return { prices: r.slice(0, max) }; r = ask(q, o.sure); if (r.length) return toShop(r[0]) ? { shop: { id: r[0].id, a: r[0].need ? '' : r[0].a } } : { faq: r.slice(0, max) };
     r = search(q); return r.length ? { products: r.slice(0, 4) } : {};
   }
-  function item(id) { return window.FAQ.find(function (f) { return f.id === id; }); }
-  return { find: find, item: item, named: named, fill: fill, search: search, shipWords: shipWords, contacts: contacts, lineUrl: lineUrl, lineFills: lineFills };
+  function item(id) { return window.FAQ.concat(window.TO_SHOP).find(function (f) { return f.id === id; }); }
+  return { find: find, item: item, list: list,  named: named, fill: fill, search: search, shipWords: shipWords, contacts: contacts, lineUrl: lineUrl, lineFills: lineFills };
 })();

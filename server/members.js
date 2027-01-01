@@ -57,7 +57,23 @@ export async function edit(id, fn) {
   let out; await update('members', (d) => { const m = d && d.list.find((x) => x.id === id); if (!m) throw new Stop(401, 'login'); out = fn(m, d) || m; return learn(d); }); return out;
 }
 export const save = (id, b) => edit(id, (m, d) => { const n = clean(b); free(d.list, n, id); Object.assign(m, n); });
-export const saveAddress = (id, a) => edit(id, (m) => { m.addr = Object.fromEntries([['detail', 160], ['subdistrict', 60], ['district', 60], ['province', 60], ['zip', 5]].map(([k, n]) => [k, text(a && a[k], n)])); });
+// สมุดที่อยู่: รายการแรกคือค่าเริ่มต้น บัญชีเก่าที่มีที่อยู่เดียวอ่านเป็นรายการแรก
+const BOOK_MAX = 10, PART = [['name', 80], ['phone', 20], ['detail', 160], ['subdistrict', 60], ['district', 60], ['province', 60], ['zip', 5]];
+const book = (m) => m.addrs || (m.addr ? [{ id: 'first', name: (m.title || '') + m.first + ' ' + m.last, phone: m.phone, ...m.addr }] : []);
+const keepBook = (m, l) => { m.addrs = l; delete m.addr; };
+const parts = (a, m) => { const o = Object.fromEntries(PART.map(([k, n]) => [k, text(a && a[k], n)])); o.name = o.name || m.title + m.first + ' ' + m.last; o.phone = phoneOf(o.phone) || m.phone; return o; };
+const sameAddress = (a, b) => PART.every(([k]) => a[k] === b[k]);
+// จำที่อยู่จากคำสั่งซื้อ เฉพาะที่ยังไม่มีในสมุด ค่าเริ่มต้นเดิมไม่เปลี่ยน
+export const saveAddress = (id, a) => edit(id, (m) => { const l = book(m), n = parts(a, m); if (n.detail && l.length < BOOK_MAX && !l.some((x) => sameAddress(x, n))) keepBook(m, [...l, { id: randomBytes(6).toString('hex'), ...n }]); });
+export const putAddress = (id, a, key, top) => edit(id, (m) => {
+  const n = parts(a, m), l = book(m).slice(), i = l.findIndex((x) => x.id === key);
+  if (n.name.length < 2 || !/^0\d{8,9}$/.test(n.phone) || n.detail.length < 2 || !n.subdistrict || !n.district || !n.province || !/^\d{5}$/.test(n.zip)) throw new Stop(400, 'address');
+  if (key && i < 0) throw new Stop(404, 'address-gone'); if (!key && l.length >= BOOK_MAX) throw new Stop(409, 'address-full');
+  const row = { id: key || randomBytes(6).toString('hex'), ...n }; if (key) l[i] = row; else l.push(row);
+  keepBook(m, top ? [row, ...l.filter((x) => x !== row)] : l);
+});
+export const topAddress = (id, key) => edit(id, (m) => { const l = book(m), a = l.find((x) => x.id === key); if (!a) throw new Stop(404, 'address-gone'); keepBook(m, [a, ...l.filter((x) => x !== a)]); });
+export const dropAddress = (id, key) => edit(id, (m) => keepBook(m, book(m).filter((x) => x.id !== key)));
 export const password = (id, old, pass) => { good(pass); return edit(id, (m) => { if (m.pass && !isPass(old, m.pass)) throw new Stop(403, 'pass'); m.pass = hashPass(pass); m.v++; }); };
 // ร้านตั้งรหัสชั่วคราวให้ลูกค้าที่ลืม เครื่องที่เข้าค้างไว้ออกทั้งหมด
 export const reset = (id, pass) => { const pw = hashPass(good(pass)); return edit(id, (m) => { m.pass = pw; m.v++; }); };
@@ -72,6 +88,6 @@ export async function photo(m, img) {
   await drop(old); return out;
 }
 
-export const show = (m) => ({ title: m.title || '', photo: m.photo || '', first: m.first, last: m.last, phone: m.phone, user: m.user, email: m.email, google: m.g ? m.ge || true : '', pass: !!m.pass, addr: m.addr || null });
+export const show = (m) => ({ title: m.title || '', photo: m.photo || '', first: m.first, last: m.last, phone: m.phone, user: m.user, email: m.email, google: m.g ? m.ge || true : '', pass: !!m.pass, addrs: book(m) });
 // รายชื่อสำหรับหลังบ้าน ไม่มีรหัสผ่าน
 export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: m.photo || '', phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at })) : []);

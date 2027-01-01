@@ -330,42 +330,61 @@ window.Shop = (function () {
     return addrLoad;
   }
   function field(id, label, input, hint) { return '<div class="f"><label for="' + id + '">' + label + '</label>' + input + (hint ? '<span class="hint">' + hint + '</span>' : '') + '<span class="err" id="e-' + id + '" role="alert"></span></div>'; }
+  // ช่องจังหวัด อำเภอ ตำบล ที่เลือกต่อกันและเติมรหัสไปรษณีย์ให้ ใช้ทั้งหน้าสั่งซื้อและสมุดที่อยู่
+  function placePicker(f, d, done) {
+    var el = f.elements, A = null;
+    function opts(sel, arr, first, val) { sel.innerHTML = '<option value="">' + first + '</option>' + arr.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join(''); sel.disabled = !arr.length; sel.value = arr.indexOf(val) > -1 ? val : ''; }
+    function districts(val) { var P = A && A[el.province.value]; opts(el.district, P ? Object.keys(P) : [], P ? 'เลือกอำเภอ / เขต' : 'เลือกจังหวัดก่อน', val); }
+    function subs(val) { var D = A && A[el.province.value] && A[el.province.value][el.district.value], a = []; if (D) Object.keys(D).forEach(function (z) { a = a.concat(D[z].split('|')); }); opts(el.subdistrict, a.sort(function (x, y) { return x.localeCompare(y, 'th'); }), D ? 'เลือกตำบล / แขวง' : 'เลือกอำเภอก่อน', val); }
+    function zip() { var D = A[el.province.value][el.district.value]; Object.keys(D).forEach(function (z) { if (D[z].split('|').indexOf(el.subdistrict.value) > -1) el.zip.value = z; }); }
+    loadAddress().then(function (x) { if (!f.isConnected) return; A = x; opts(el.province, Object.keys(A), 'เลือกจังหวัด', d.province); districts(d.district); subs(d.subdistrict); if (done) done(); }, function () {
+      // โหลดรายชื่อไม่ได้ ให้พิมพ์เอง
+      ['province', 'district', 'subdistrict'].forEach(function (n) { var s = el[n], i = document.createElement('input'); i.type = 'text'; i.id = s.id; i.name = n; i.maxLength = 60; i.value = d[n] || ''; s.replaceWith(i); }); if (done) done();
+    });
+    return { on: function () { return !!A; }, change: function (n) {
+      if (!A) return false; if (n === 'province') { districts(''); subs(''); el.zip.value = ''; } if (n === 'district') { subs(''); el.zip.value = ''; } if (n === 'subdistrict' && el.subdistrict.value) { zip(); return true; } return false;
+    } };
+  }
+  function addressFields(p, d) {
+    return field(p + 'detail', 'บ้านเลขที่ หมู่ ซอย ถนน', '<input type="text" id="' + p + 'detail" name="detail" autocomplete="street-address" maxlength="160" value="' + esc(d.detail || '') + '">') +
+      '<div class="grid2">' + field(p + 'province', 'จังหวัด', '<select id="' + p + 'province" name="province" disabled><option value="">กำลังโหลด</option></select>') + field(p + 'district', 'อำเภอ / เขต', '<select id="' + p + 'district" name="district" disabled><option value="">เลือกจังหวัดก่อน</option></select>') + field(p + 'subdistrict', 'ตำบล / แขวง', '<select id="' + p + 'subdistrict" name="subdistrict" disabled><option value="">เลือกอำเภอก่อน</option></select>') + field(p + 'zip', 'รหัสไปรษณีย์', '<input type="text" id="' + p + 'zip" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" value="' + esc(d.zip || '') + '">') + '</div>';
+  }
+  function addressErrors(val, bad) {
+    return [bad('detail', val('detail').length < 2 ? 'กรุณากรอกบ้านเลขที่ และถนนหรือหมู่' : ''), bad('province', val('province') ? '' : 'กรุณาเลือกจังหวัด'), bad('district', val('district') ? '' : 'กรุณาเลือกอำเภอหรือเขต'), bad('subdistrict', val('subdistrict') ? '' : 'กรุณาเลือกตำบลหรือแขวง'), bad('zip', /^\d{5}$/.test(val('zip')) ? '' : 'กรุณากรอกรหัสไปรษณีย์ 5 หลัก')];
+  }
   function checkout() {
     var lines = S.cart(); if (!lines.length) return cart(); if (Net.on && S.brand().membersOnly && !window.Member.me()) return window.Member.needed();
     var d = S.get('draftOrder', {}), b = S.brand(), pays = S.payOptions(), v = function (k) { return esc(d[k] || ''); };
     var ful = b.pickup.on && d.fulfil === 'pickup' ? 'pickup' : 'ship', pay = pays.some(function (p) { return p.id === d.pay; }) ? d.pay : pays[0].id;
-    return { title: 'ข้อมูลการสั่งซื้อ', html: '<section class="wrap band"><h1 tabindex="-1">ข้อมูลการสั่งซื้อ</h1><form id="co" class="two" novalidate><div><fieldset class="box"><legend>ผู้รับสินค้า</legend><div class="grid2">' +
+    var mem = window.Member.me(), book = (mem && mem.addrs) || [], at = book.findIndex(function (a) { return window.Member.same(a, d); });
+    return { title: 'ข้อมูลการสั่งซื้อ', html: '<section class="wrap band"><h1 tabindex="-1">ข้อมูลการสั่งซื้อ</h1><form id="co" class="two" novalidate><div>' + (book.length ? '<fieldset class="box" id="book"' + (ful === 'pickup' ? ' hidden' : '') + '><legend>ที่อยู่ของฉัน</legend><div class="opt">' + book.map(function (a, i) { return '<label><input type="radio" name="pick" id="pk-' + i + '" value="' + i + '"' + (i === at ? ' checked' : '') + '><span>' + esc(a.name) + ' · ' + esc(a.phone) + '<small>' + esc(S.addressText(a)) + '</small></span></label>'; }).join('') + '<label><input type="radio" name="pick" id="pk-new" value="new"' + (at < 0 ? ' checked' : '') + '><span>ใช้ที่อยู่อื่น</span></label></div></fieldset>' : '') + '<fieldset class="box"><legend>ผู้รับสินค้า</legend><div class="grid2">' +
       field('c-name', 'ชื่อ-นามสกุล', '<input type="text" id="c-name" name="name" autocomplete="name" maxlength="80" value="' + v('name') + '">') + field('c-phone', 'เบอร์โทรศัพท์', '<input type="tel" id="c-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="16" placeholder="08x xxx xxxx" value="' + v('phone') + '">') + '</div></fieldset>' +
       (b.pickup.on ? '<fieldset class="box"><legend>วิธีรับสินค้า</legend><div class="opt"><label><input type="radio" name="fulfil" id="ful-ship" value="ship"' + (ful === 'ship' ? ' checked' : '') + '><span>จัดส่งตามที่อยู่</span></label><label><input type="radio" name="fulfil" id="ful-pickup" value="pickup"' + (ful === 'pickup' ? ' checked' : '') + '><span>รับที่ร้าน<small>' + esc(b.pickup.place) + '</small></span></label></div></fieldset>' : '') +
-      '<fieldset class="box" id="addr"' + (ful === 'pickup' ? ' hidden' : '') + '><legend>ที่อยู่จัดส่ง</legend><div class="stack">' + field('c-detail', 'บ้านเลขที่ หมู่ ซอย ถนน', '<input type="text" id="c-detail" name="detail" autocomplete="street-address" maxlength="160" value="' + v('detail') + '">') +
-      '<div class="grid2">' + field('c-province', 'จังหวัด', '<select id="c-province" name="province" disabled><option value="">กำลังโหลด</option></select>') + field('c-district', 'อำเภอ / เขต', '<select id="c-district" name="district" disabled><option value="">เลือกจังหวัดก่อน</option></select>') + field('c-subdistrict', 'ตำบล / แขวง', '<select id="c-subdistrict" name="subdistrict" disabled><option value="">เลือกอำเภอก่อน</option></select>') + field('c-zip', 'รหัสไปรษณีย์', '<input type="text" id="c-zip" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" value="' + v('zip') + '">') + '</div></div></fieldset>' +
+      '<fieldset class="box" id="addr"' + (ful === 'pickup' ? ' hidden' : '') + '><legend>ที่อยู่จัดส่ง</legend><div class="stack">' + addressFields('c-', d) + '</div></fieldset>' +
       '<fieldset class="box"><legend>วิธีชำระเงิน</legend><div class="opt">' + pays.map(function (p) { return '<label><input type="radio" name="pay" id="pay-' + p.id + '" value="' + p.id + '"' + (p.id === pay ? ' checked' : '') + '><span>' + esc(p.label) + '<small>' + esc(p.note) + '</small></span></label>'; }).join('') + '</div></fieldset>' +
       '<div class="box">' + field('c-note', 'ข้อความถึงร้าน (ไม่บังคับ)', '<textarea id="c-note" name="note" maxlength="300">' + v('note') + '</textarea>') + '</div></div>' +
       '<aside class="sum"><h2>รายการสินค้า</h2><ul>' + lines.map(function (l) { return '<li style="display:flex;justify-content:space-between;gap:14px;padding:5px 0"><span>' + esc(l.p.name) + ' <span class="muted">' + esc([l.v.group, l.v.label].filter(Boolean).join(' ')) + ' <span class="nb">× ' + l.qty + '</span></span></span><span class="nb">' + baht(l.qty * l.v.price) + '</span></li>'; }).join('') + '</ul><div id="tot" aria-live="polite"></div><button class="btn wide">ยืนยันการสั่งซื้อ</button><p class="small muted" style="margin-top:10px">หน้านี้ยังไม่มีการเรียกเก็บเงิน ร้านจะยืนยันยอดให้ทราบก่อน</p>' + (Net.on ? '<p class="small muted">ร้านใช้ชื่อ เบอร์โทร และที่อยู่นี้เพื่อจัดส่งและติดต่อเรื่องคำสั่งซื้อเท่านั้น</p><div class="vh" aria-hidden="true"><input type="text" name="web" tabindex="-1" autocomplete="off"></div>' : '') + '</aside></form></section>',
       after: function (root) {
-        var f = root.querySelector('#co'), el = f.elements, A = null;
-        function opts(sel, arr, first, val) { sel.innerHTML = '<option value="">' + first + '</option>' + arr.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join(''); sel.disabled = !arr.length; sel.value = arr.indexOf(val) > -1 ? val : ''; }
-        function districts(val) { var P = A && A[el.province.value]; opts(el.district, P ? Object.keys(P) : [], P ? 'เลือกอำเภอ / เขต' : 'เลือกจังหวัดก่อน', val); }
-        function subs(val) { var D = A && A[el.province.value] && A[el.province.value][el.district.value], a = []; if (D) Object.keys(D).forEach(function (z) { a = a.concat(D[z].split('|')); }); opts(el.subdistrict, a.sort(function (x, y) { return x.localeCompare(y, 'th'); }), D ? 'เลือกตำบล / แขวง' : 'เลือกอำเภอก่อน', val); }
-        function zip() { var D = A[el.province.value][el.district.value]; Object.keys(D).forEach(function (z) { if (D[z].split('|').indexOf(el.subdistrict.value) > -1) el.zip.value = z; }); }
+        var f = root.querySelector('#co'), el = f.elements, place;
         function val(n) { var x = el[n]; return x ? (x.value || '').trim() : ''; }
         function sumup() { var pk = val('fulfil') === 'pickup', s = S.cartSum(); root.querySelector('#tot').innerHTML = totals(s, pk ? 0 : S.shipFee(s, val('province')), pk); }
-        function keep() { S.set('draftOrder', { name: val('name'), phone: val('phone'), detail: val('detail'), province: val('province') || (A ? '' : d.province), district: val('district') || (A ? '' : d.district), subdistrict: val('subdistrict') || (A ? '' : d.subdistrict), zip: val('zip'), pay: val('pay'), fulfil: val('fulfil') || 'ship', note: val('note') }); }
+        function keep() { S.set('draftOrder', { name: val('name'), phone: val('phone'), detail: val('detail'), province: val('province') || (place.on() ? '' : d.province), district: val('district') || (place.on() ? '' : d.district), subdistrict: val('subdistrict') || (place.on() ? '' : d.subdistrict), zip: val('zip'), pay: val('pay'), fulfil: val('fulfil') || 'ship', note: val('note') }); }
         function bad(id, msg) { var i = root.querySelector('#c-' + id), e = root.querySelector('#e-c-' + id); e.textContent = msg || ''; if (msg) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', e.id); } else { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); } return msg ? i : null; }
-        loadAddress().then(function (x) { A = x; opts(el.province, Object.keys(A), 'เลือกจังหวัด', d.province); districts(d.district); subs(d.subdistrict); sumup(); }, function () {
-          // โหลดรายชื่อไม่ได้ ให้พิมพ์เอง
-          ['province', 'district', 'subdistrict'].forEach(function (n) { var s = el[n], i = document.createElement('input'); i.type = 'text'; i.id = s.id; i.name = n; i.value = d[n] || ''; s.replaceWith(i); }); sumup();
-        });
+        // แก้ช่องเองแล้วไม่ตรงกับที่อยู่ในสมุด ให้ตัวเลือกด้านบนเปลี่ยนตาม
+        function onBook() { var k = S.get('draftOrder', {}), i = book.findIndex(function (a) { return window.Member.same(a, k); }), r = root.querySelector('#pk-' + (i < 0 ? 'new' : i)); if (r) r.checked = true; }
+        place = placePicker(f, d, sumup);
         f.addEventListener('change', function (e) {
-          var n = e.target.name; if (A && n === 'province') { districts(''); subs(''); el.zip.value = ''; } if (A && n === 'district') { subs(''); el.zip.value = ''; } if (A && n === 'subdistrict' && el.subdistrict.value) { zip(); bad('zip'); }
-          if (n === 'fulfil') root.querySelector('#addr').hidden = val('fulfil') === 'pickup';
-          if (/^(name|phone|detail|province|district|subdistrict|zip)$/.test(n) && val(n)) bad(n); sumup(); keep();
+          var n = e.target.name;
+          if (n === 'pick') { var dr = S.get('draftOrder', {}), a = book[+e.target.value]; window.Member.pick(dr, a || { name: dr.name, phone: dr.phone }); S.set('draftOrder', dr); window.App.refresh(); if (!a) { var x = document.getElementById('c-detail'); if (x) x.focus(); } return; }
+          if (place.change(n)) bad('zip');
+          if (n === 'fulfil') root.querySelectorAll('#addr, #book').forEach(function (x) { x.hidden = val('fulfil') === 'pickup'; });
+          if (/^(name|phone|detail|province|district|subdistrict|zip)$/.test(n) && val(n)) bad(n); sumup(); keep(); onBook();
         });
-        f.addEventListener('input', keep); sumup();
+        f.addEventListener('input', function (e) { if (e.target.name !== 'pick') keep(); }); sumup();
         f.addEventListener('submit', function (e) {
           e.preventDefault(); var pk = val('fulfil') === 'pickup', ph = val('phone').replace(/[^\d+]/g, '').replace(/^\+?66/, '0');
           var errs = [bad('name', val('name').length < 2 ? 'กรุณากรอกชื่อผู้รับ' : ''), bad('phone', /^0\d{8,9}$/.test(ph) ? '' : 'กรุณากรอกเบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0')];
-          if (!pk) errs.push(bad('detail', val('detail').length < 2 ? 'กรุณากรอกบ้านเลขที่ และถนนหรือหมู่' : ''), bad('province', val('province') ? '' : 'กรุณาเลือกจังหวัด'), bad('district', val('district') ? '' : 'กรุณาเลือกอำเภอหรือเขต'), bad('subdistrict', val('subdistrict') ? '' : 'กรุณาเลือกตำบลหรือแขวง'), bad('zip', /^\d{5}$/.test(val('zip')) ? '' : 'กรุณากรอกรหัสไปรษณีย์ 5 หลัก'));
+          if (!pk) errs = errs.concat(addressErrors(val, bad));
           errs = errs.filter(Boolean); if (errs.length) { errs[0].focus(); return; }
           var order = { customer: { name: val('name'), phone: ph }, fulfil: pk ? 'pickup' : 'ship', address: pk ? null : { detail: val('detail'), subdistrict: val('subdistrict'), district: val('district'), province: val('province'), zip: val('zip') }, pay: val('pay'), note: val('note') }, btn = f.querySelector('.sum .btn');
           function placed(o) { keep(); window.Member.placed(o); var k = S.get('draftOrder', {}); k.note = ''; S.set('draftOrder', k); location.hash = '#order-' + o.id; }
@@ -440,5 +459,5 @@ window.Shop = (function () {
       (lineUrl(b) ? '<div class="on-pc lineqr">' + window.MEQR.svg(lineUrl(b), { fit: 200, border: 1, label: 'QR เปิด LINE ของร้าน' }) + '<p class="small">สแกนด้วยโทรศัพท์เพื่อเปิด LINE ของร้าน</p></div>' : '') + '</div></section>' };
   }
 
-  return { headline: headline, catTile: catTile, home: home, shop: shop, product: product, cart: cart, checkout: checkout, order: order, track: track, help: help, notFound: notFound, add: add, catPage: catPage, askResult: askResult, lineUrl: lineUrl, bubbles: bubbles, contacts: contacts, shipWords: shipWords, pic: pic, thumb: thumb, field: field, list: list, CAT: CAT, search: search, loadAddress: loadAddress };
+  return { headline: headline, catTile: catTile, home: home, shop: shop, product: product, cart: cart, checkout: checkout, order: order, track: track, help: help, notFound: notFound, add: add, catPage: catPage, askResult: askResult, lineUrl: lineUrl, bubbles: bubbles, contacts: contacts, shipWords: shipWords, pic: pic, thumb: thumb, field: field, placePicker: placePicker, addressFields: addressFields, addressErrors: addressErrors, way: way, list: list, CAT: CAT, search: search, loadAddress: loadAddress };
 })();

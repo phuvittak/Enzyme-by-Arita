@@ -35,6 +35,9 @@ export default post(async (b, req) => {
     case 'save': if (b.user !== m.user) await mine(b); return json({ me: M.show(await M.save(m.id, b)) });
     case 'photo': limit('photo ' + ip, 10, 60); limit('photo', 60, 60); return json({ me: M.show(await M.photo(m, b.img)) });
     case 'address': return json({ me: M.show(await M.saveAddress(m.id, b.address)) });
+    case 'addr-put': return json({ me: M.show(await M.putAddress(m.id, b.address, text(b.id, 20), b.top === true)) });
+    case 'addr-top': return json({ me: M.show(await M.topAddress(m.id, text(b.id, 20))) });
+    case 'addr-drop': return json({ me: M.show(await M.dropAddress(m.id, text(b.id, 20))) });
     case 'password': limit('mempass ' + m.id, 8, 15); return enter(await M.password(m.id, b.old, b.password));
     case 'link': return json({ me: M.show(await M.link(m.id, await google(b))) });
     case 'remove': await M.remove(m.id); return json({ ok: true }, 200, { 'Set-Cookie': M.noCookie });

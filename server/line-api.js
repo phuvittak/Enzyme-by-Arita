@@ -19,13 +19,16 @@ async function token(b) {
   if (!r.ok) throw new LineError(r.status, 'token'); const x = await r.json();
   pass = { id: b.id, secret: b.secret, t: x.access_token, until: Date.now() + (x.expires_in - 120) * 1000 }; return pass.t;
 }
-async function send(b, method, url, body, type) {
-  const r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + (await token(b)), ...(body ? { 'Content-Type': type || 'application/json' } : {}) }, ...(body ? { body: type ? body : JSON.stringify(body) } : {}), signal: AbortSignal.timeout(WAIT) });
+async function send(b, method, url, body, type, head) {
+  const r = await fetch(url, { method, headers: { Authorization: 'Bearer ' + (await token(b)), ...head, ...(body ? { 'Content-Type': type || 'application/json' } : {}) }, ...(body ? { body: type ? body : JSON.stringify(body) } : {}), signal: AbortSignal.timeout(WAIT) });
   if (!r.ok) throw new LineError(r.status, method + ' ' + new URL(url).pathname.replace(/U[0-9a-f]{32}/, 'U') + ' ' + (await r.text().catch(() => '')).slice(0, 400)); return r;
 }
 const json = async (r) => r.json().catch(() => ({}));
 
 export const reply = (b, replyToken, messages) => send(b, 'POST', API + '/v2/bot/message/reply', { replyToken, messages });
+// ส่งหาลูกค้าได้ทุกเวลา นับเป็นข้อความในโควตารายเดือนของบัญชี key กันส่งซ้ำเมื่อกดส่งอีกครั้ง
+export const push = (b, to, messages, key) => send(b, 'POST', API + '/v2/bot/message/push', { to, messages }, '', { 'X-Line-Retry-Key': key });
+export async function quota(b) { const [q, u] = await Promise.all(['quota', 'quota/consumption'].map(async (p) => json(await send(b, 'GET', API + '/v2/bot/message/' + p)))); return { max: q.type === 'limited' ? q.value : null, used: u.totalUsage || 0 }; }
 export const nameOf = async (b, user) => String((await json(await send(b, 'GET', API + '/v2/bot/profile/' + user))).displayName || '').slice(0, 60);
 export async function photo(b, id, max = 12e6) {
   const r = await send(b, 'GET', DATA + `/v2/bot/message/${encodeURIComponent(id)}/content`), buf = Buffer.from(await r.arrayBuffer());

@@ -4,6 +4,7 @@ import { dropImage, keepImage } from '../server/images.js';
 import * as M from '../server/members.js';
 import { fileOf, months, open, plain, publicShop } from '../server/logic.js';
 import { account, canSetup, change, cookie, everyoneOut, inside, login, noCookie, notes, ownerName, removeStaff, rename, saveStaff, setup, showStaff } from '../server/auth.js';
+import * as Desk from '../server/line-desk.js';
 import * as Line from '../server/line-setup.js';
 import { dropBox, saveBox, state } from '../server/mail.js';
 import { tiers } from '../server/costs.js';
@@ -13,7 +14,7 @@ import { forget, ipOf, json, limit, post, purge, Stop } from '../server/web.js';
 const SHOP = { saveBrand: 1, saveProduct: 1, resetProduct: 1, saveCosts: 1, undoMigrate: 1, keepNew: 1, setAskDone: 1, clearAsked: 1, importAll: 1, saveReplies: 1 };
 const BOOK = { saveRound: 1, removeRound: 1, saveEntry: 1, removeEntry: 1, saveSource: 1, removeSource: 1 };
 // คำสั่งไหนต้องมีสิทธิ์อะไร คำสั่งที่ไม่อยู่ในนี้ทำได้เฉพาะเจ้าของ เช่น ลบคำสั่งซื้อและกู้คืนข้อมูลสำรอง
-const NEED = { saveBrand: ['settings'], saveProduct: ['products'], resetProduct: ['products'], setAskDone: ['products'], keepNew: ['products'], saveCosts: ['buy'], clearAsked: ['chat', 'products'], saveReplies: ['chat'], chatReply: ['chat'], chatRemove: ['chat'], updateOrder: ['orders', 'buy'], importOrder: ['orders'], memberPass: ['customers'], memberRemove: ['customers'], ...Object.fromEntries(Object.keys(BOOK).map((k) => [k, ['buy']])) };
+const NEED = { saveBrand: ['settings'], saveProduct: ['products'], resetProduct: ['products'], setAskDone: ['products'], keepNew: ['products'], saveCosts: ['buy'], clearAsked: ['chat', 'products'], saveReplies: ['chat'], chatReply: ['chat'], chatRemove: ['chat'], chatClose: ['chat'], updateOrder: ['orders', 'buy'], importOrder: ['orders'], memberPass: ['customers'], memberRemove: ['customers'], ...Object.fromEntries(Object.keys(BOOK).map((k) => [k, ['buy']])) };
 const may = (me, ...list) => me.owner || list.some((c) => me.can.includes(c));
 // ตัดส่วนที่คนนี้ไม่มีสิทธิ์เห็นออกก่อนส่ง ต้นทุนเห็นเฉพาะคนที่ดูแลรอบสั่งซื้อและบัญชี
 function only(me, out) {
@@ -24,7 +25,7 @@ function only(me, out) {
     if (out.shop) { const { costs, before, ...s } = out.shop; if (s.products) s.products = Object.fromEntries(Object.entries(s.products).map(([k, p]) => [k, p.variants ? { ...p, variants: p.variants.map(({ cost, ...v }) => v) } : p])); out.shop = s; }
     delete out.book;
   }
-  if (!may(me, 'chat')) delete out.chat; if (!may(me, 'customers')) delete out.members; delete out.notes; return out;
+  if (!may(me, 'chat')) { delete out.chat; delete out.lines; } if (!may(me, 'customers')) delete out.members; delete out.notes; return out;
 }
 const obj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 
@@ -41,9 +42,9 @@ async function images(x) {
 // คำสั่งซื้อที่ลูกค้ายังไม่ได้โอน ร้านไม่เห็นและไม่นับ
 const came = (d) => (d ? d.list.filter((o) => !o.hold) : []);
 async function load(n, withNotes) {
-  const now = Date.now(), files = months(n), [shop, extra, chat, mem, book, ...docs] = await Promise.all([read('shop'), withNotes ? read('notes') : null, read('chat'), M.all(), read('book'), ...files.map(read)]);
+  const now = Date.now(), files = months(n), [shop, extra, chat, lines, mem, book, ...docs] = await Promise.all([read('shop'), withNotes ? read('notes') : null, read('chat'), Desk.list(), M.all(), read('book'), ...files.map(read)]);
   // open() ปรับข้อมูลตามตารางราคาชุดล่าสุดให้ก่อน หลังบ้านกับหน้าร้านจึงเห็นชุดเดียวกัน
-  return { shop: open(shop).dump(), notes: extra, chat: chat ? chat.t : [], members: M.forShop(mem), book: book || {}, orders: Object.fromEntries(files.map((f, i) => [f, came(docs[i])])), months: n, now };
+  return { shop: open(shop).dump(), notes: extra, chat: chat ? chat.t : [], lines, members: M.forShop(mem), book: book || {}, orders: Object.fromEntries(files.map((f, i) => [f, came(docs[i])])), months: n, now };
 }
 
 // ตั้งรหัสครั้งแรก: ลบคำสั่งซื้อที่ใช้ทดสอบก่อนเปิดร้าน
@@ -58,7 +59,8 @@ async function run(ops, me) {
     if (fn === 'updateOrder' && obj(a[1])) at(a[0]).push((d, move) => { const o = d.list.find((x) => x.id === a[0]); if (!o) return; const p = {}; for (const k of ['status', 'ship', 'total', 'track', 'paid']) if (k in a[1]) p[k] = a[1][k]; move(o, p); });
     else if (fn === 'removeOrders' && Array.isArray(a[0])) for (const id of a[0]) at(id).push((d) => { const o = d.list.find((x) => x.id === id); if (o && o.slip) slips.push(o.slip); d.list = d.list.filter((x) => x.id !== id); });
     else if (fn === 'importOrder' && obj(a[0])) at(a[0].id).push((d, move) => { if (d.list.some((x) => x.id === a[0].id)) return; d.list.unshift(a[0]); move(a[0], null); });
-    else if (fn === 'chatReply' && typeof a[1] === 'string' && a[1].trim()) talk(a[0], (t, d) => { if (a[2] && t.m.some((x) => x.at === a[2])) return; t.m = [...t.m, { w: 's', t: a[1].trim().slice(0, 1000), at: a[2] || new Date().toISOString() }].slice(-100); t.at = t.m.at(-1).at; t.wait = 0; d.t = [t, ...d.t.filter((x) => x !== t)]; });
+    else if (fn === 'chatReply' && typeof a[1] === 'string' && a[1].trim()) talk(a[0], (t, d) => { if (a[2] && t.m.some((x) => x.at === a[2])) return; t.m = [...t.m, { w: 's', t: a[1].trim().slice(0, 1000), at: a[2] || new Date().toISOString() }].slice(-100); t.at = t.m.at(-1).at; t.wait = 0; delete t.done; d.t = [t, ...d.t.filter((x) => x !== t)]; });
+    else if (fn === 'chatClose') talk(a[0], (t) => { t.wait = 0; t.done = true; });
     else if (fn === 'chatRemove') talk(a[0], (t, d) => { d.t = d.t.filter((x) => x !== t); });
     else if (fn === 'memberPass') mem.push(() => M.reset(a[0], a[1]));
     else if (fn === 'memberRemove') mem.push(() => M.remove(a[0]));
@@ -101,6 +103,8 @@ export default post(async (b, req) => {
     case 'login': { limit('login', 60, 15); limit('login ' + ip, 8, 15); const c = await login(b.password, b.name); forget('login ' + ip); return json({ ok: true }, 200, { 'Set-Cookie': c }); }
     // หน้าสรุปลูกค้าถามทุกนาที ใช้ข้อมูลบัญชีที่จำไว้ได้ครึ่งชั่วโมง จะได้ไม่อ่านที่เก็บข้อมูลทุกครั้ง
     case 'online': { const me = await inside(req, 30 * 60e3); if (!me) throw new Stop(401, 'login'); if (!may(me, 'customers')) throw new Stop(403, 'can'); return json({ ...(await seen().catch(() => ({ now: Date.now(), on: {} }))), v: await changedAt().catch(() => 0) }); }
+    // แชท LINE: รายชื่อถูกถามเมื่อมีข้อความใหม่ ไม่แตะที่เก็บข้อมูล (server/line-desk.js)
+    case 'lines': case 'linePic': case 'lineRest': { const me = await inside(req, 30 * 60e3); if (!me) throw new Stop(401, 'login'); if (!may(me, 'chat')) throw new Stop(403, 'can'); return json(b.op === 'lines' ? { lines: await Desk.list() } : b.op === 'linePic' ? await Desk.pic(b.k, b.id) : await Desk.rest()); }
     case 'logout': return json({ ok: true }, 200, { 'Set-Cookie': noCookie });
   }
   const me = await inside(req); if (!me) throw new Stop(401, 'login');
@@ -108,6 +112,7 @@ export default post(async (b, req) => {
     case 'load': return json({ ...only(me, await load(b.all ? 24 : 2, me.owner && !!b.notes)), me: { owner: me.owner, name: me.name, can: me.can, ...(me.owner ? { user: ownerName(await account()) } : {}) } });
     case 'do': return json(only(me, await run(b.ops, me)));
   }
+  if (/^line(Say|Take|Free|Done|Remove)$/.test(b.op)) { if (!may(me, 'chat')) throw new Stop(403, 'can'); return json(b.op === 'lineSay' ? await Desk.say(b.k, b.text, b.id) : await { lineTake: Desk.take, lineFree: Desk.free, lineDone: Desk.done, lineRemove: Desk.remove }[b.op](b.k)); }
   if (!me.owner) throw new Stop(403, 'can');
   switch (b.op) {
     case 'staff': return json({ staff: showStaff(await account(true)) });

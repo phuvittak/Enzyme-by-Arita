@@ -13,18 +13,20 @@ writeFileSync(process.env.SHOP_SETUP, JSON.stringify({ hash: createHash('sha256'
 const api = Object.fromEntries(await Promise.all(['order', 'track', 'admin', 'line', 'slip'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
 const db = await import('../server/db.js'), T = await import('../server/thai.js');
 
-const ID = '2001234567', SECRET = randomBytes(16).toString('hex'), sent = [], calls = [];
-let slipImage = await sharp({ create: { width: 1800, height: 2600, channels: 3, background: '#88aacc' } }).jpeg().toBuffer(), auth = true;
+const ID = '2001234567', SECRET = randomBytes(16).toString('hex'), sent = [], calls = [], pushed = [], dead = new Set();
+let menus = 0, pushFail = null, slipImage = await sharp({ create: { width: 1800, height: 2600, channels: 3, background: '#88aacc' } }).jpeg().toBuffer(), auth = true;
 globalThis.fetch = async (url, o = {}) => {
   const u = new URL(url), p = u.pathname, ok = (x) => new Response(JSON.stringify(x), { status: 200 }); calls.push(`${o.method} ${u.host}${p}`);
   if (p === '/oauth2/v3/token') { const f = new URLSearchParams(o.body); return auth && f.get('client_id') === ID && f.get('client_secret') === SECRET ? ok({ access_token: 'T', expires_in: 899 }) : new Response('{}', { status: 400 }); }
   assert.equal(o.headers.Authorization, 'Bearer T');
-  if (p === '/v2/bot/message/reply') { const b = JSON.parse(o.body); check(b.messages); sent.push(...b.messages); if (process.env.LINE_LOG) appendFileSync(process.env.LINE_LOG, JSON.stringify(b.messages) + '\n'); return ok({}); }
+  if (p === '/v2/bot/message/reply') { const b = JSON.parse(o.body); if (dead.has(b.replyToken)) return new Response('{"message":"Invalid reply token"}', { status: 400 }); dead.add(b.replyToken); check(b.messages); sent.push(...b.messages); if (process.env.LINE_LOG) appendFileSync(process.env.LINE_LOG, JSON.stringify(b.messages) + '\n'); return ok({}); }
   if (p === '/v2/bot/info') return ok({ basicId: '@174test', displayName: 'ร้านทดสอบ', chatMode: 'chat' });
   if (p === '/v2/bot/channel/webhook/endpoint') return ok(o.method === 'GET' ? { endpoint: 'https://shop.test/api/line', active: true } : {});
   if (p.startsWith('/v2/bot/profile/')) return ok({ displayName: 'อุ๋ย ไลน์' });
   if (/^\/v2\/bot\/message\/\d+\/content$/.test(p)) return new Response(slipImage, { status: 200 });
-  if (p === '/v2/bot/richmenu' && o.method === 'POST') { const m = JSON.parse(o.body); assert.equal(m.areas.length, 4); assert.ok(m.chatBarText.length <= 14); return ok({ richMenuId: 'richmenu-1' }); }
+  if (p === '/v2/bot/richmenu' && o.method === 'POST') { const m = JSON.parse(o.body); assert.equal(m.areas.length, 8); assert.equal(m.areas.reduce((n, a) => n + a.bounds.width * a.bounds.height, 0), m.size.width * m.size.height, 'ปุ่มเต็มภาพไม่ทับกัน'); assert.ok(m.chatBarText.length <= 14); return ok({ richMenuId: 'richmenu-' + ++menus }); }
+  if (p === '/v2/bot/message/push') { const b = JSON.parse(o.body); if (pushFail) return new Response(pushFail[1], { status: pushFail[0] }); check(b.messages); pushed.push({ ...b, key: o.headers['X-Line-Retry-Key'] }); return ok({}); }
+  if (p === '/v2/bot/message/quota') return ok({ type: 'limited', value: 300 }); if (p === '/v2/bot/message/quota/consumption') return ok({ totalUsage: 12 });
   return ok({});
 };
 // ข้อจำกัดของ LINE ที่ทำให้ทั้งข้อความถูกปฏิเสธ
@@ -69,7 +71,7 @@ test('ลายเซ็นผิดไม่ทำ กลุ่มไม่ต�
   const e = event({ type: 'postback', postback: { data: 'add|k5-2|20|2' } }, V); await hook([e]); await hook([{ ...e, deliveryContext: { isRedelivery: true } }]); assert.ok(all(await tap('cart', V)).includes('จำนวน 2')); await tap('clear', V);
 });
 test('ทักครั้งแรกเห็นหมวดก่อน กดหมวดเห็นสินค้า ราคา และจำนวน ต้นทุนไม่หลุด', async () => {
-  const hi = await type('สวัสดีครับ'); assert.match(hi[0].text, /ยินดีต้อนรับ/); assert.equal(hi[1].contents.type, 'carousel'); assert.deepEqual([...new Set(datas(hi[1].contents))], ['cat|k5', 'cat|care', 'cat|drink', 'cat|home']);
+  const hi = await type('สวัสดีครับ'); assert.match(hi[0].altText, /ยินดีต้อนรับ/); assert.match(hi[0].contents.hero.url, /^https:\/\/shop\.test\/img\/line-hi\.jpg$/); assert.equal(hi[1].contents.type, 'carousel'); assert.deepEqual([...new Set(datas(hi[1].contents))], ['cat|k5', 'cat|care', 'cat|drink', 'cat|home']);
   const k5 = (await tap('cat|k5'))[0]; assert.equal(k5.contents.contents.length, 7); assert.ok(all(k5).includes('1,290 บาท') && datas(k5).includes('add|k5-2|20|3') && all(k5).includes('ไม่มีผลในการป้องกัน หรือรักษาโรค')); assert.ok(!all(k5).includes('641'));
 });
 test('สั่งซื้อครบขั้นตอน: ตะกร้า ชื่อ เบอร์ ที่อยู่ ตรวจ โอน สลิป แล้วรอแอดมิน', async () => {
@@ -123,7 +125,7 @@ test('ถามระหว่างสั่งซื้อ ตอบแล้�
   const Y = 'U' + '9'.repeat(32); await tap('add|k5-2|20|1', Y); await tap('go', Y); let r = await type('ค่าส่งเท่าไรคะ', Y); assert.match(r[0].text, /50 บาท[\s\S]*\(1\/6\) ชื่อ/);
   await type('สมหญิง ใจดี', Y); r = await type('ส่งกี่วันคะ', Y); assert.match(r[0].text, /เลขพัสดุ[\s\S]*\(2\/6\) เบอร์/); await type('0899999999', Y); r = await type('99/1 หมู่ 5 ต.ในเมือง อ.เมือง จ.ขอนแก่น 40000', Y); const ok = datas(r).find((d) => d.startsWith('ok|')); assert.ok(ok);
   assert.match((await type('มีเก็บปลายทางไหม', Y))[0].text, /พร้อมเพย์/); await tap(ok, Y); r = await type('ค่าส่งเท่าไร', Y); assert.ok(r[0].text.includes('50 บาท') && datas(r).includes('owe'));
-  r = await tap('track', Y); assert.match(r[0].text, /ORD-\S+\nยอดรวม 1,340 บาท\nสถานะ: รอชำระเงิน/); assert.match((await photo(Y))[0].text, /ได้รับสลิปแล้ว/); assert.equal((await type('ส่งกี่วันคะ', Y)).length, 0, 'รอแอดมินตรวจสลิป ไม่ตอบแทรก');
+  r = await tap('track', Y); assert.match(r[0].altText, /ORD-\S+ รอชำระเงิน/); assert.match(all(r), /ยอดรวม 1,340 บาท/); assert.match((await photo(Y))[0].text, /ได้รับสลิปแล้ว/); assert.equal((await type('ส่งกี่วันคะ', Y)).length, 0, 'รอแอดมินตรวจสลิป ไม่ตอบแทรก');
   assert.match((await type('ของถึงไหนแล้ว', 'U' + 'a'.repeat(32)))[0].altText, /ยังไม่มีคำสั่งซื้อจากแชทนี้/);
 });
 test('คุยกับแอดมินแล้วบอทเงียบ กดเมนูแล้วกลับมา เฉพาะสมาชิกพาไปเว็บ', async () => {
@@ -131,6 +133,32 @@ test('คุยกับแอดมินแล้วบอทเงียบ �
   await act(['saveBrand', { membersOnly: true }]); await tap('add|chimi-ok|1|1'); assert.ok(all(await tap('go')).includes('เฉพาะสมาชิก')); await act(['saveBrand', { membersOnly: false }]);
   await act(['saveBrand', { pickup: { on: true, place: 'หน้าร้าน' }, pay: { bank: { on: true, bank: 'กสิกรไทย', no: '123-4-56789-0', name: 'ร้าน' } } }]); let r = await tap('go'); assert.ok(datas(r).includes('pay|bank'), all(r)); r = await tap('pay|bank'); r = await tap(datas(r).find((d) => d.startsWith('ok|'))); assert.ok(all(r).includes('123-4-56789-0') && !r.some((m) => m.type === 'image'));
   for (const bad of ['', 'ok', 'ok|ORD-200101-AAAA|1', 'add|x|y|1', 'add|k5-2|20|-1', 'add|k5-2|20|1e9', 'pv|ดาวอังคาร', 'sd|a|b|c', '__proto__', 'cat|constructor', 'edit|k5-2']) await tap(bad);
+});
+test('ดูตะกร้า: ว่างบอกว่ายังไม่มี เลือกแล้วเห็นรูป จำนวน และยอดรวม', async () => {
+  const Z = 'U' + 'c'.repeat(32); let r = await tap('cart', Z); assert.match(all(r), /ยังไม่มีสินค้าในตะกร้า/); assert.equal(r[1].contents.type, 'carousel');
+  await tap('add|k5-2|20|2', Z); await tap('add|wash-wax|1|1', Z); r = await tap('add|neo-sci|1|3', Z); r = await tap('cart', Z); const t = all(r); assert.match(t, /\/l\/p-k5-2-\w+\.jpg/); assert.match(t, /\/l\/p-neo-sci-\w+\.jpg/); assert.match(t, /เลือกไว้ 2 รายการ รวม 5 ชิ้น/); assert.match(t, /จำนวน 3/); assert.match(t, /3,227 บาท/);
+  const logo = /\/l\/(b-\w+\.png)/.exec(t)[1], g = await api.line.fetch(new Request('http://shop.test/api/line?pic=' + logo)); assert.equal(g.headers.get('content-type'), 'image/png');
+});
+test('กล่องข้อความ: เห็นแชท LINE แอดมินตอบจากเว็บ ระบบเงียบจนปิดแชท', async () => {
+  const D = 'U' + 'd'.repeat(32), mine = 'line-' + createHash('sha256').update(D).digest('hex').slice(0, 32), chat = async () => (await admin('lines')).lines.find((t) => t.k === mine), key = () => crypto.randomUUID();
+  await type('ราคา K5-2 เท่าไหร่', D); let t = await chat(); assert.deepEqual([t.src, t.name, t.wait, t.hold, t.m.map((m) => m.w)], ['line', 'อุ๋ย ไลน์', 0, false, ['c', 'b']]); assert.ok(!all(await admin('load')).includes(D), 'ไอดี LINE ของลูกค้าไม่ไปหน้าเว็บ');
+  await tap('talk', D); await type('ขอใบกำกับภาษีค่ะ', D); t = await chat(); assert.deepEqual([t.wait, t.hold, t.m.at(-1).n], [2, true, 1]); assert.match(t.m.at(-3).t, /^กด คุยกับแอดมิน/);
+  sent.length = pushed.length = 0; let r = await admin('lineSay', { k: t.k, text: 'ได้ค่ะ ส่งชื่อบริษัทมาได้เลย', id: key() }); assert.deepEqual([r.free, r.t.wait, r.t.hold, r.t.m.at(-1).w], [true, 0, true, 's'], all(r)); assert.equal(sent[0].text, 'ได้ค่ะ ส่งชื่อบริษัทมาได้เลย'); assert.equal(pushed.length, 0, 'ตอบทันทีไม่นับโควตา');
+  const id = key(); r = await admin('lineSay', { k: t.k, text: 'รออยู่นะคะ', id }); assert.equal(r.free, false); await admin('lineSay', { k: t.k, text: 'รออยู่นะคะ', id }); assert.deepEqual(pushed.map((p) => [p.to, p.messages[0].text, p.key]), [[D, 'รออยู่นะคะ', id]], 'กดซ้ำไม่ส่งซ้ำ');
+  assert.equal((await type('ค่าส่งเท่าไร', D)).length, 0); assert.equal((await tap('cat|k5', D))[0].type, 'flex', 'ปุ่มยังใช้ได้'); assert.equal((await type('ค่าส่งเท่าไร', D)).length, 0, 'แอดมินรับแชทอยู่ ระบบไม่ตอบแทรก');
+  r = await admin('lineFree', { k: t.k }); assert.deepEqual([r.t.wait, r.t.hold], [0, false]); assert.match((await type('ค่าส่งเท่าไร', D))[0].text, /50 บาท/);
+  await admin('lineTake', { k: t.k }); assert.equal((await type('ค่าส่งเท่าไร', D)).length, 0); assert.equal((await chat()).wait, 1); assert.equal((await admin('lineDone', { k: t.k })).t.wait, 0);
+  dead.add('r' + ev); pushFail = [429, '{"message":"You have reached your monthly limit."}']; assert.equal((await admin('lineSay', { k: t.k, text: 'x', id: key() })).error, 'line-quota'); pushFail = [500, '']; assert.equal((await admin('lineSay', { k: t.k, text: 'x', id: key() })).error, 'line-fail'); pushFail = null; assert.ok(!(await chat()).m.some((m) => m.t === 'x'));
+  assert.deepEqual([(await admin('lineRest')).max, (await admin('lineRest')).used], [300, 12]);
+  await photo(D); t = await chat(); assert.match((await admin('linePic', { k: t.k, id: t.m.at(-1).pic })).img, /^data:image\/webp/); assert.equal((await admin('linePic', { k: t.k, id: '99' })).status, 404);
+  await hook([event({ type: 'message', message: { type: 'text', id: '555', text: 'K5-2 zzz' } }, D)]); await hook([event({ type: 'unsend', unsend: { messageId: '555' } }, D)]); assert.ok(!all(await chat()).includes('zzz')); await hook([event({ type: 'unfollow' }, D)]); assert.equal((await chat()).off, true);
+  await hook([event({ type: 'message', message: { type: 'audio', id: '9' } }, D)]); assert.match((await chat()).m.at(-1).t, /ข้อความเสียง/);
+  assert.equal((await admin('lineSay', { k: 'x', text: 'x', id: key() })).status, 400); await admin('lineRemove', { k: t.k }); assert.ok(!(await chat())); assert.equal((await admin('lineTake', { k: t.k })).error, 'gone');
+  const was = jar; jar = ''; assert.equal((await admin('lines')).status, 401); assert.equal((await admin('lineSay', { k: t.k, text: 'x', id: key() })).status, 401); jar = was;
+});
+test('บัญชีที่เชื่อมไว้ก่อน ได้เมนูใหม่เองครั้งเดียว', async () => {
+  const n = menus; await type('เมนู'); assert.equal(menus, n); const { keepBox } = await import('../server/line-api.js'); await db.update('line', ({ look, ...b }) => { keepBox(b); return b; });
+  await type('เมนู'); await type('เมนู'); assert.equal(menus, n + 1); const b = await db.read('line'); assert.equal(b.menu, 'richmenu-' + menus); assert.ok(calls.includes('DELETE api.line.me/v2/bot/richmenu/richmenu-' + n));
 });
 test('รูปสินค้าและหมวดเปิดได้เป็น JPEG ชื่อแปลกเปิดไม่ได้', async () => {
   const urls = [...new Set([...all(await tap('home')).matchAll(/\/l\/([\w-]+\.jpg)/g), ...all(await tap('cat|care')).matchAll(/\/l\/([\w-]+\.jpg)/g)].map((m) => m[1]))]; assert.ok(urls.length >= 8);

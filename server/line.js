@@ -1,12 +1,12 @@
 // ร้านในแชท LINE: เลือกหมวด เลือกสินค้าและจำนวน กรอกข้อมูลตามลำดับเดียวกับเว็บ โอนเงิน ส่งสลิป แล้วรอแอดมินตอบ
 // ไม่ใช้ AI ราคาและคำสั่งซื้อเป็นชุดเดียวกับหน้าเว็บ (webapp/js/store.js, server/orders.js)
 // สิ่งที่ลูกค้าเลือกค้างไว้เก็บใน Runtime Cache ไม่กินโควตาที่เก็บข้อมูล คำสั่งซื้อจริงเก็บเมื่อกดยืนยัน
-import { createHash } from 'node:crypto';
 import { getCache } from '@vercel/functions';
 import { read } from './db.js';
 import { ASKING, hello, look, nod, urgent } from './line-answers.js';
 import * as C from './line-cards.js';
 import { nameOf, photo, reply } from './line-api.js';
+import { ASKED, gone, idOf, note, stateKey } from './line-desk.js';
 import { qrPic, slipOf } from './line-pics.js';
 import { fileOf, months, open, thai } from './logic.js';
 import { attachSlip, place, readForm } from './orders.js';
@@ -14,9 +14,10 @@ import { districts, match, provinces, readAddress, readAll, readPhone, subdistri
 import { limit, SHOP_COPY, Stop } from './web.js';
 
 const DAY = 864e5, KEEP = 30 * 86400, GREET = 3 * DAY, LINES = 40;
-// ช่วงที่แอดมินคุยเอง ระบบไม่ตอบแทรก: หลังส่งสลิป 7 วัน, หลังขอคุยกับแอดมินหรือถามเรื่องที่ไม่มีคำตอบ 1 วันนับจากข้อความล่าสุดของลูกค้า กดเลือกสินค้าเมื่อไรระบบกลับมาตอบ
+// ช่วงที่แอดมินคุยเอง ระบบไม่ตอบแทรก: หลังส่งสลิป 7 วัน, หลังถามเรื่องที่ไม่มีคำตอบ 1 วันนับจากข้อความล่าสุดของลูกค้า, หลังขอคุยกับแอดมิน (req) หรือแอดมินรับแชทในหลังบ้าน (adm) จนกว่าแอดมินจะปิดแชท (server/line-desk.js)
+// ลูกค้ากดเลือกสินค้าเมื่อไรระบบกลับมาตอบ ยกเว้นแอดมินรับแชทอยู่ ปุ่มยังใช้ได้แต่ข้อความที่พิมพ์เป็นของแอดมิน
 const PAID = 7 * DAY, CHAT = DAY, held = (s) => s.until > Date.now(), hold = (s, span) => { s.until = Math.max(s.until || 0, Date.now() + span); };
-const keyOf = (u) => 'eba-line-1-' + createHash('sha256').update(u).digest('hex').slice(0, 32);
+const later = (s) => hold(s, s.adm || s.req ? ASKED : CHAT), wake = (s) => { if (!s.adm) { s.until = 0; s.req = false; } };
 
 // ---------- ข้อมูลร้าน ----------
 // ใช้สำเนาที่จำไว้ ไม่ต้องอ่านที่เก็บข้อมูลทุกข้อความ ร้านแก้ราคาแล้วสำเนาถูกล้างทันที (purge ใน server/web.js)
@@ -58,7 +59,7 @@ function settle(x, s) {
 }
 function cart(x, s, lead) {
   const note = [lead, settle(x, s)].filter(Boolean).join('\n'); s.step = '';
-  if (!s.cart.length) return [C.say((note ? note + '\n' : '') + 'ยังไม่มีสินค้าในตะกร้า เลือกหมวดที่ต้องการได้เลย'), C.cats(x, C.quick(owes(s), TALK))];
+  if (!s.cart.length) return [C.empty(x, note), C.cats(x, C.quick(owes(s), TALK))];
   return [note && C.say(note), C.cart(x, x.S.quote(s.cart, 'ship', s.f.province), C.quick(MORE, C.post('ล้างตะกร้า', 'clear'), owes(s), TALK))].filter(Boolean);
 }
 function review(x, s, lead) {
@@ -98,7 +99,8 @@ async function confirm(x, s, user, id, total) {
 }
 async function slip(x, s, user, msg) {
   if (msg.contentProvider && msg.contentProvider.type !== 'line') return [];
-  let id = s.owe; if (!id) { if (s.sent && Date.now() - s.sent.at < DAY && s.step !== 'slip') return []; limit('line photo ' + user, 6, 60); const o = await lastOrder(user, waiting); if (!o) return []; id = o.id; } // รูปอื่นที่ส่งคุยกับแอดมิน ไม่ต้องตอบ
+  let id = s.owe; if (!id) { if (s.sent && Date.now() - s.sent.at < DAY && s.step !== 'slip') return pass(x, s); // รูปอื่นที่ส่งคุยกับแอดมิน
+    limit('line photo ' + user, 6, 60); const o = await lastOrder(user, waiting); if (!o) return pass(x, s); id = o.id; }
   limit('line slip ' + user, 10, 60); limit('line slip', 80, 60);
   let o; try { o = await attachSlip(fileOf(id), (y) => y.id === id && !!y.line && y.line.u === user, await slipOf(await photo(x.box, msg.id))); } catch (e) {
     if (!(e instanceof Stop)) { console.error('line slip', e.message); return [C.say('รับรูปไม่สำเร็จ กรุณาส่งรูปสลิปอีกครั้ง', C.quick({ type: 'cameraRoll', label: 'เลือกรูปสลิป' }, TALK))]; }
@@ -113,27 +115,27 @@ async function slip(x, s, user, msg) {
 async function track(x, s, user) {
   limit('line track ' + user, 10, 60); const list = (await Promise.all(months(2).map(read))).flatMap((d) => (d ? d.list : [])).filter((o) => o.line && o.line.u === user).slice(0, 3);
   if (!list.length) return [C.visit('ยังไม่มีคำสั่งซื้อจากแชทนี้ ถ้าสั่งทางเว็บ ดูได้ที่หน้าติดตามคำสั่งซื้อ หรือส่งเลขคำสั่งซื้อไว้ในแชท แอดมินจะตรวจให้', 'เปิดหน้าติดตาม', x.base + '/#track')];
-  return [C.say(list.map((o) => [`คำสั่งซื้อ ${o.id}`, `ยอดรวม ${C.baht(o.total)} บาท`, 'สถานะ: ' + x.S.orderLabel(o), o.track && 'เลขพัสดุ: ' + o.track].filter(Boolean).join('\n')).join('\n\n'), C.quick(list.some(waiting) ? C.post('โอนเงินที่ค้างอยู่', 'owe') : null, HOME, TALK))];
+  return [C.orders(x, list, C.quick(list.some(waiting) ? C.post('โอนเงินที่ค้างอยู่', 'owe') : null, HOME, TALK))];
 }
 
 // ---------- ตอบคำถามทั่วไป ----------
 // คืน null เมื่อไม่มีคำตอบที่ตรง
 async function ask(x, s, user, t) {
-  const r = look(x, t); if (!r) return null; if (r.track) return track(x, s, user); if (r.hand) hold(s, CHAT);
+  const r = look(x, t); if (!r) return null; if (r.track) return track(x, s, user); if (r.hand) { x.need = true; hold(s, CHAT); }
   if (r.care) return [C.say(r.text, C.quick(TALK))]; const q = C.quick(s.cart.length ? CART : null, r.quick || HOME, TALK);
   if (r.list || r.cats) s.hi = Date.now(); return r.list ? [C.say(r.text), ...C.items(x, r.list, 'สินค้า', q)] : r.cats ? [C.say(r.text), C.cats(x, q)] : [C.say(r.text, q)];
 }
 // ไม่มีคำตอบ บอกครั้งเดียวว่าแอดมินจะตอบ แล้วเงียบให้แอดมินคุย
-function pass(x, s, ...buttons) { if (held(s)) return hold(s, CHAT), []; hold(s, CHAT); return [C.say(x.S.replies().none.trim() || 'ขอบคุณสำหรับข้อความ แอดมินจะตอบกลับในแชทนี้', C.quick(...buttons, HOME))]; }
+function pass(x, s, ...buttons) { const on = held(s); x.need = true; later(s); return on ? [] : [C.say(x.S.replies().none.trim() || 'ขอบคุณสำหรับข้อความ แอดมินจะตอบกลับในแชทนี้', C.quick(...buttons, HOME))]; }
 // ถามระหว่างกรอกข้อมูล ตอบสั้น ๆ แล้วถามข้อเดิมต่อ การสั่งซื้อไม่หลุด
 function aside(x, t) { const r = ASKING.test(t) && look(x, t); return r && !r.track && (!r.list || r.price) ? r.text : ''; }
 
 // ---------- หน้าแรก แอดมิน สมาชิก ----------
 function home(x, s, hi) {
-  s.step = ''; s.until = 0; s.hi = Date.now(); const own = x.S.replies().hi.trim(), n = s.cart.reduce((a, l) => a + l.qty, 0);
-  return [C.say(hi ? own || `ยินดีต้อนรับสู่${/^ร้าน/.test(x.S.brand().name) ? '' : 'ร้าน '}${x.S.brand().name}\nเลือกหมวดสินค้าได้เลย เลื่อนซ้ายหรือขวาเพื่อดูหมวดอื่น หรือพิมพ์คำถามในแชทนี้` : 'เลือกหมวดสินค้า เลื่อนซ้ายหรือขวาได้'), C.cats(x, C.quick(n ? C.post(`ตะกร้า ${n} ชิ้น`, 'cart', 'ดูตะกร้า') : null, owes(s), TALK))];
+  s.step = ''; wake(s); s.hi = Date.now(); const own = x.S.replies().hi.trim(), n = s.cart.reduce((a, l) => a + l.qty, 0);
+  return [hi ? C.welcome(x, own || `ยินดีต้อนรับสู่${/^ร้าน/.test(x.S.brand().name) ? '' : 'ร้าน '}${x.S.brand().name}\nเลือกหมวดสินค้าได้เลย เลื่อนซ้ายหรือขวาเพื่อดูหมวดอื่น หรือพิมพ์คำถามในแชทนี้`) : C.say('เลือกหมวดสินค้า เลื่อนซ้ายหรือขวาได้'), C.cats(x, C.quick(n ? C.post(`ตะกร้า ${n} ชิ้น`, 'cart', 'ดูตะกร้า') : null, owes(s), TALK))];
 }
-function talk(x, s, text) { s.step = s.owe ? 'slip' : ''; hold(s, CHAT); const tel = x.S.brand().phone; return [C.say(text || `พิมพ์ข้อความไว้ในแชทนี้ได้เลย แอดมินจะตอบกลับที่นี่${tel ? `\nหรือโทร ${tel}` : ''}`, C.quick(HOME, s.cart.length ? CART : null, owes(s)))]; }
+function talk(x, s, text) { s.step = s.owe ? 'slip' : ''; s.req = true; x.need = true; hold(s, ASKED); const tel = x.S.brand().phone; return [C.say(text || `พิมพ์ข้อความไว้ในแชทนี้ได้เลย แอดมินจะตอบกลับที่นี่${tel ? `\nหรือโทร ${tel}` : ''}`, C.quick(HOME, s.cart.length ? CART : null, owes(s)))]; }
 const members = (x) => [C.visit('ร้านเปิดให้สั่งซื้อเฉพาะสมาชิก กรุณาสมัครและสั่งซื้อที่เว็บไซต์ของร้าน', 'เปิดเว็บไซต์', x.base + '/#shop')];
 
 const good = (x, pid, vid) => { const p = x.S.product(pid), v = x.S.variant(p, vid); return p && !p.hidden && x.S.canBuy(p, v) ? { p, v } : null; };
@@ -166,8 +168,8 @@ async function press(x, s, user, data) {
   const [act, a, b, c] = data.split('|'), n = Math.floor(+c);
   switch (act) {
     case 'home': return home(x, s);
-    case 'cat': s.step = ''; s.until = 0; s.hi = Date.now(); return C.shownCats(x).some((k) => k.id === a) ? C.products(x, a, C.quick(MORE, s.cart.length ? CART : null, TALK)) : home(x, s);
-    case 'see': { const p = x.S.product(a); s.step = ''; s.until = 0; s.hi = Date.now(); return p && !p.hidden ? C.items(x, [p], 'สินค้า', C.quick(MORE, s.cart.length ? CART : null, TALK)) : home(x, s); }
+    case 'cat': s.step = ''; wake(s); s.hi = Date.now(); return C.shownCats(x).some((k) => k.id === a) ? C.products(x, a, C.quick(MORE, s.cart.length ? CART : null, TALK)) : home(x, s);
+    case 'see': { const p = x.S.product(a); s.step = ''; wake(s); s.hi = Date.now(); return p && !p.hidden ? C.items(x, [p], 'สินค้า', C.quick(MORE, s.cart.length ? CART : null, TALK)) : home(x, s); }
     case 'track': return track(x, s, user);
     case 'add': case 'set': return n >= (act === 'add' ? 1 : 0) && n <= 999 ? put(x, s, a, b, n, act === 'add') : cart(x, s);
     case 'ask': case 'edit': return askQty(x, s, a, b, act === 'ask');
@@ -226,9 +228,9 @@ export async function answer(x, s, e) {
   if (e.type === 'follow') return home(x, s, true);
   if (e.type === 'postback') return press(x, s, user, String((e.postback && e.postback.data) || ''));
   if (e.type !== 'message') return []; const m = e.message || {};
-  if (m.type === 'image') return slip(x, s, user, m); if (m.type !== 'text') return [];
+  if (m.type === 'image') { x.need = true; return slip(x, s, user, m); } if (['audio', 'video', 'file', 'location'].includes(m.type)) return pass(x, s); if (m.type !== 'text') return [];
   const t = String(m.text || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim(); if (!t) return [];
-  const sos = urgent(x, t); if (sos) { hold(s, CHAT); return [C.say(sos, C.quick(s.step && s.step !== 'slip' ? C.post('กลับไปสั่งซื้อ', 'go') : null, TALK))]; }
+  const sos = urgent(x, t); if (sos) { x.need = true; later(s); return [C.say(sos, C.quick(s.step && s.step !== 'slip' ? C.post('กลับไปสั่งซื้อ', 'go') : null, TALK))]; }
   const word = WORD.find(([re]) => re.test(t)); if (word) return press(x, s, user, word[1]); if (t === 'ยกเลิก' && s.step && s.step !== 'slip') return press(x, s, user, 'stop');
   const c = C.shownCats(x).find((k) => k.name === t); if (c) return press(x, s, user, 'cat|' + c.id);
   const r = s.step ? typed(x, s, t) : null; if (r) return r;
@@ -243,18 +245,20 @@ const line = new Map();
 function inTurn(k, job) { const p = (line.get(k) || Promise.resolve()).then(job, job); line.set(k, p); p.finally(() => { if (line.get(k) === p) line.delete(k); }).catch(() => {}); return p; }
 const fresh = () => ({ step: '', cart: [], f: {}, oid: '', owe: '', hi: 0, until: 0, ev: [] });
 async function one(box, base, e) {
-  const user = e.source.userId, k = keyOf(user), c = getCache(); let out, s;
+  if (e.type === 'unsend' || e.type === 'unfollow') return gone(e);
+  const user = e.source.userId, k = stateKey(idOf(user)), c = getCache(); let out, s = fresh(), x = { box };
   try {
-    limit('line ' + user, 120, 10); s = { ...fresh(), ...((await c.get(k).catch(() => null)) || {}) }; const was = JSON.stringify(s); if (e.webhookEventId && s.ev.includes(e.webhookEventId)) return;
-    const x = { ...(await shop()), box, base }; out = await answer(x, s, e); if (!out.length && JSON.stringify(s) === was) return;
-    if (e.webhookEventId) s.ev = [...s.ev, e.webhookEventId].slice(-10); await c.set(k, s, { ttl: KEEP });
+    limit('line ' + user, 120, 10); Object.assign(s, (await c.get(k).catch(() => null)) || {}); const was = JSON.stringify(s); if (e.webhookEventId && s.ev.includes(e.webhookEventId)) return;
+    if (!held(s)) s.adm = s.req = false; x = { ...(await shop()), box, base }; out = await answer(x, s, e);
+    if (out.length || JSON.stringify(s) !== was) { if (e.webhookEventId) s.ev = [...s.ev, e.webhookEventId].slice(-10); await c.set(k, s, { ttl: KEEP }); }
   } catch (err) {
     if (err instanceof Stop && err.message === 'slow') return; console.error('line', err.name, err.message);
-    out = [C.say('ระบบขัดข้องชั่วคราว กรุณากดอีกครั้ง หรือพิมพ์ข้อความไว้ แอดมินจะตอบกลับ', C.quick(HOME, TALK))];
+    out = [C.say('ระบบขัดข้องชั่วคราว กรุณากดอีกครั้ง หรือพิมพ์ข้อความไว้ แอดมินจะตอบกลับ', C.quick(HOME, TALK))]; x.need = true;
   }
-  if (out.length && e.replyToken) await reply(box, e.replyToken, out.slice(0, 5));
+  out = e.replyToken ? out.slice(0, 5) : []; if (out.length) await reply(box, e.replyToken, out).catch((err) => { console.error('line reply', err.message); out = []; x.need = true; }); // ตอบไม่สำเร็จ ให้แอดมินเห็นและตอบแทน
+  await note(x, e, s, out, !!x.need);
 }
 export async function work(box, base, events) {
-  await Promise.all((Array.isArray(events) ? events : []).filter((e) => e && e.mode !== 'standby' && e.source && e.source.type === 'user' && /^U[0-9a-f]{32}$/.test(e.source.userId || '') && ['message', 'postback', 'follow'].includes(e.type))
-    .map((e) => inTurn(e.source.userId, () => one(box, base, e)).catch((err) => console.error('line reply', err.message))));
+  await Promise.all((Array.isArray(events) ? events : []).filter((e) => e && e.mode !== 'standby' && e.source && e.source.type === 'user' && /^U[0-9a-f]{32}$/.test(e.source.userId || '') && ['message', 'postback', 'follow', 'unsend', 'unfollow'].includes(e.type))
+    .map((e) => inTurn(e.source.userId, () => one(box, base, e)).catch((err) => console.error('line note', err.message))));
 }

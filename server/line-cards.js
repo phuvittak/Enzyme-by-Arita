@@ -1,6 +1,6 @@
 // หน้าตาข้อความในแชท LINE: การ์ดหมวดและสินค้าที่เลื่อนซ้ายขวาได้ ตะกร้า ใบสรุป และหน้าโอนเงิน
 // ข้อจำกัดของ LINE: การ์ดเลื่อนชุดละไม่เกิน 12 ใบ ปุ่มด่วนไม่เกิน 13 ปุ่ม ชื่อปุ่มไม่เกิน 20 ตัวอักษร ตอบครั้งละไม่เกิน 5 ข้อความ
-import { catPic, productPic } from './line-pics.js';
+import { catPic, logoPic, productPic } from './line-pics.js';
 
 export const baht = (n) => (Math.round(n * 100) / 100).toLocaleString('en-US');
 const MUTED = '#4c5261', RULE = '#dcdad5', TINT = '#f5f4f1', WALL = { k5: '#decead', care: '#e1cac4', drink: '#cad1dd', home: '#c2d6cd' };
@@ -23,6 +23,9 @@ const btn = (x, action, main) => box('vertical', [txt(action.label, { align: 'ce
 const hero = (x, file, cat, name, action) => (file ? { type: 'image', url: `${x.base}/l/${file}`, size: 'full', aspectRatio: '4:3', aspectMode: 'cover', backgroundColor: WALL[cat] || TINT, action }
   : box('vertical', [txt(name, { align: 'center', weight: 'bold', size: 'lg', color: inkOf(x) })], { height: '195px', justifyContent: 'center', paddingAll: '20px', backgroundColor: WALL[cat] || TINT, action }));
 
+// หัวการ์ดสีของร้านพร้อมโลโก้ ใช้กับตะกร้า ใบสรุป โอนเงิน และสถานะ
+const band = (x, t, sub) => { const f = logoPic(x.S); return { header: box('horizontal', [f && { type: 'image', url: `${x.base}/l/${f}`, size: '52px', aspectRatio: '1:1', aspectMode: 'fit', flex: 0 }, box('vertical', [txt(t, { weight: 'bold', size: 'xl', color: '#ffffff' }), sub && txt(sub, { color: '#dfe3ec' })], { justifyContent: 'center' })], { backgroundColor: inkOf(x), paddingAll: '12px', paddingStart: '16px', spacing: 'lg' }) }; };
+const thumb = (x, p) => { const f = p && productPic(p); return box('vertical', f ? [{ type: 'image', url: `${x.base}/l/${f}`, size: 'full', aspectRatio: '4:3', aspectMode: 'cover' }] : [txt(p ? p.name : 'สินค้า', { size: 'xxs', align: 'center', maxLines: 2, color: inkOf(x) })], { width: '84px', height: '63px', flex: 0, cornerRadius: '8px', justifyContent: 'center', backgroundColor: (p && WALL[p.cat]) || TINT, ...(p ? { action: post('ดูสินค้า', 'see|' + p.id, 'ดู ' + p.name) } : {}) }); };
 const inCat = (x, id) => x.S.products().filter((p) => p.cat === id);
 export const shownCats = (x) => x.CATS.filter((c) => inCat(x, c.id).length);
 
@@ -58,21 +61,30 @@ export const products = (x, cat, quickReply) => items(x, inCat(x, cat), (x.CATS.
 // ---------- ตะกร้าและใบสรุป ----------
 const row = (a, b, o = {}) => box('horizontal', [txt(a, { flex: 5, ...o }), txt(b, { flex: 4, align: 'end', ...o })]);
 const sums = (x, q, pickup) => [line(), row('ค่าสินค้า', baht(q.subtotal) + ' บาท'), row('ค่าจัดส่ง', pickup ? 'รับที่ร้าน' : q.ship == null ? 'ร้านแจ้งก่อนชำระเงิน' : q.ship ? baht(q.ship) + ' บาท' : 'จัดส่งฟรี'), row('ยอดรวม', baht(q.total) + ' บาท', { weight: 'bold', size: 'lg', color: inkOf(x) })];
-const title = (x, t, sub) => box('vertical', [txt(t, { weight: 'bold', size: 'xl', color: inkOf(x) }), sub && txt(sub)], { spacing: 'xs' });
-const item = (x, i, edit) => box('horizontal', [
-  box('vertical', [txt(i.name, { weight: 'bold', size: 'md', color: inkOf(x) }), txt(`${i.label} จำนวน ${i.qty}`), edit && txt('แก้จำนวน', { color: inkOf(x), decoration: 'underline', action: { ...post('แก้จำนวน', `edit|${i.pid}|${i.vid}`, `แก้จำนวน ${i.name} ${i.label}`), inputOption: 'openKeyboard' } })], { flex: 5, spacing: 'xs' }),
+const editor = (i) => ({ ...post('แก้จำนวน', `edit|${i.pid}|${i.vid}`, `แก้จำนวน ${i.name} ${i.label}`), inputOption: 'openKeyboard' });
+const list = (x, q, edit) => [...q.items.slice(0, 20).map((i) => item(x, i, edit, q.items.length <= PICS)), q.items.length > 20 && txt(`และอีก ${q.items.length - 20} รายการ`)];
+const PICS = 10; // รูปต่อหนึ่งการ์ด เกินนี้แสดงเป็นรายชื่อ เพราะการ์ดหนึ่งใบต้องไม่เกิน 30 KB
+const item = (x, i, edit, pic) => pic ? box('horizontal', [thumb(x, x.S.product(i.pid)), box('vertical', [
+  txt(i.name, { weight: 'bold', size: 'md', color: inkOf(x) }), i.label && txt(i.label, { size: 'xs' }),
+  box('horizontal', [txt('จำนวน ' + i.qty, { flex: 4 }), txt(baht(i.qty * i.price) + ' บาท', { flex: 5, align: 'end', weight: 'bold', color: inkOf(x) })]),
+  edit && txt('แก้จำนวน', { size: 'sm', color: inkOf(x), decoration: 'underline', action: editor(i) })], { spacing: 'xs' })], { margin: 'lg', spacing: 'md' }) : box('horizontal', [
+  box('vertical', [txt(i.name, { weight: 'bold', size: 'md', color: inkOf(x) }), txt(`${i.label} จำนวน ${i.qty}`), edit && txt('แก้จำนวน', { color: inkOf(x), decoration: 'underline', action: editor(i) })], { flex: 5, spacing: 'xs' }),
   txt(baht(i.qty * i.price) + ' บาท', { flex: 3, align: 'end', weight: 'bold', color: inkOf(x) })], { margin: 'lg' });
 
 export function cart(x, q, quickReply) {
-  return flex(`ตะกร้าของคุณ ยอดรวม ${baht(q.total)} บาท`, { type: 'bubble', size: 'mega', body: box('vertical', [title(x, 'ตะกร้าของคุณ'), ...q.items.slice(0, 20).map((i) => item(x, i, true)), q.items.length > 20 && txt(`และอีก ${q.items.length - 20} รายการ`), ...sums(x, q)], { paddingAll: '18px', spacing: 'sm' }),
+  return flex(`ตะกร้าของคุณ ยอดรวม ${baht(q.total)} บาท`, { type: 'bubble', size: 'mega', ...band(x, 'ตะกร้าของคุณ', `เลือกไว้ ${q.items.length} รายการ รวม ${q.items.reduce((n, i) => n + i.qty, 0)} ชิ้น`), body: box('vertical', [...list(x, q, true), ...sums(x, q)], { paddingAll: '16px', spacing: 'sm' }),
     footer: box('vertical', [btn(x, post('สั่งซื้อ', 'go', 'สั่งซื้อ'), true), btn(x, post('เลือกสินค้าเพิ่ม', 'home'))], { paddingAll: '14px', spacing: 'md' }) }, quickReply);
 }
+export const empty = (x, note) => flex('ยังไม่มีสินค้าในตะกร้า', { type: 'bubble', size: 'mega', ...band(x, 'ตะกร้าของคุณ', 'ยังไม่ได้เลือกสินค้า'), body: box('vertical', [note && txt(note, { color: inkOf(x), weight: 'bold' }), txt('ยังไม่มีสินค้าในตะกร้า', { size: 'md', color: inkOf(x), weight: 'bold' }), txt('เลือกหมวดด้านล่าง แล้วกดจำนวนที่ต้องการ สินค้าที่เลือกจะมาอยู่ในตะกร้านี้')], { paddingAll: '16px', spacing: 'sm' }) });
+// ภาพต้อนรับเป็นชั้นสินค้าชุดเดียวกับหน้าแรกของเว็บ
+export const welcome = (x, text) => flex(text, { type: 'bubble', size: 'mega', hero: { type: 'image', url: x.base + '/img/line-hi.jpg', size: 'full', aspectRatio: '2:1', aspectMode: 'cover', backgroundColor: inkOf(x), action: post('เลือกสินค้า', 'home') }, body: box('vertical', [txt(text, { size: 'md', color: inkOf(x) })], { paddingAll: '16px' }) });
+export const orders = (x, all, quickReply) => flex(all.map((o) => `คำสั่งซื้อ ${o.id} ${x.S.orderLabel(o)}`).join(', '), { type: 'bubble', size: 'mega', ...band(x, 'คำสั่งซื้อของคุณ'), body: box('vertical', all.flatMap((o, n) => [n && line('lg'), box('horizontal', [thumb(x, x.S.product(o.items[0].pid)), box('vertical', [txt(x.S.orderLabel(o), { weight: 'bold', size: 'md', color: inkOf(x) }), txt(o.id, { size: 'xs' }), txt(`${o.items.reduce((a, i) => a + i.qty, 0)} ชิ้น ยอดรวม ${baht(o.total)} บาท`)], { spacing: 'xs' })], { spacing: 'md', margin: n ? 'lg' : 'none' }), o.track && txt('เลขพัสดุ ' + o.track, { weight: 'bold', color: inkOf(x) })]), { paddingAll: '16px', spacing: 'sm' }) }, quickReply);
 export function review(x, q, f, id, quickReply) {
   const pick = f.fulfil === 'pickup', part = (head, body, data) => [line('lg'), box('horizontal', [txt(head, { weight: 'bold', color: inkOf(x), flex: 4 }), txt('แก้ไข', { align: 'end', color: inkOf(x), decoration: 'underline', flex: 1, action: post('แก้ไข', data, 'แก้ไข' + head) })]), ...body.map((t) => txt(t))];
   const can = x.S.payOptions().some((p) => /^(promptpay|bank)$/.test(p.id)) && q.ship != null;
-  return flex(`ตรวจคำสั่งซื้อก่อนยืนยัน ยอดรวม ${baht(q.total)} บาท`, { type: 'bubble', size: 'mega', body: box('vertical', [title(x, 'ตรวจคำสั่งซื้อ', 'ถูกต้องแล้วกดปุ่มด้านล่าง'),
+  return flex(`ตรวจคำสั่งซื้อก่อนยืนยัน ยอดรวม ${baht(q.total)} บาท`, { type: 'bubble', size: 'mega', ...band(x, 'ตรวจคำสั่งซื้อ', 'ถูกต้องแล้วกดปุ่มด้านล่าง'), body: box('vertical', [
     ...part('ผู้รับสินค้า', [f.name, 'โทร ' + f.phone], 'fix|who'), ...part(pick ? 'รับที่ร้าน' : 'ที่อยู่จัดส่ง', [pick ? x.S.brand().pickup.place || 'ร้านจะแจ้งสถานที่' : x.S.addressText(f)], 'fix|address'), ...(f.note ? part('ข้อความถึงร้าน', [f.note], 'fix|note') : []),
-    ...part('รายการสินค้า', [], 'cart'), ...q.items.slice(0, 20).map((i) => item(x, i)), q.items.length > 20 && txt(`และอีก ${q.items.length - 20} รายการ`), ...sums(x, q, pick)], { paddingAll: '18px', spacing: 'sm' }),
+    ...part('รายการสินค้า', [], 'cart'), ...list(x, q), ...sums(x, q, pick)].slice(1), { paddingAll: '16px', spacing: 'sm' }),
     footer: box('vertical', [btn(x, post(can ? 'ยืนยัน ไปหน้าโอนเงิน' : 'ยืนยันการสั่งซื้อ', `ok|${id}|${q.total}`, 'ยืนยันการสั่งซื้อ'), true)], { paddingAll: '14px' }) }, quickReply);
 }
 
@@ -88,7 +100,7 @@ export function picker(x, head, list, data) {
 export function pay(x, o, ways, quickReply) {
   const p = x.S.brand().pay, step = (n, t) => box('horizontal', [txt(n + '.', { flex: 0, weight: 'bold', color: inkOf(x) }), txt(t)], { spacing: 'md' });
   const pp = ways.includes('promptpay'), bank = ways.includes('bank');
-  return flex(`โอนเงิน ${baht(o.total)} บาท คำสั่งซื้อ ${o.id}`, { type: 'bubble', size: 'mega', body: box('vertical', [title(x, 'โอนเงิน', 'คำสั่งซื้อ ' + o.id), txt(baht(o.total) + ' บาท', { size: 'xxl', weight: 'bold', color: inkOf(x), margin: 'md' }),
+  return flex(`โอนเงิน ${baht(o.total)} บาท คำสั่งซื้อ ${o.id}`, { type: 'bubble', size: 'mega', ...band(x, 'โอนเงิน', 'คำสั่งซื้อ ' + o.id), body: box('vertical', [txt(baht(o.total) + ' บาท', { size: 'xxl', weight: 'bold', color: inkOf(x) }),
     pp && txt('พร้อมเพย์ ' + (p.promptpay.name || p.promptpay.id)), bank && line(), bank && txt([p.bank.bank, p.bank.name].filter(Boolean).join(' · ')), bank && txt(p.bank.no, { size: 'lg', weight: 'bold', color: inkOf(x) }),
     line('lg'), ...(pp ? [step(1, 'กดค้างที่รูป QR ด้านล่าง แล้วบันทึกรูป'), step(2, 'เปิดแอปธนาคาร เลือกสแกนจากรูปภาพ ยอดเงินขึ้นให้เอง'), step(3, 'ส่งรูปสลิปกลับมาในแชทนี้')] : [step(1, 'โอนเงินตามยอดด้านบน'), step(2, 'ส่งรูปสลิปกลับมาในแชทนี้')])], { paddingAll: '18px', spacing: 'sm' }),
     ...(bank ? { footer: box('vertical', [btn(x, { type: 'clipboard', label: 'คัดลอกเลขบัญชี', clipboardText: String(p.bank.no) })], { paddingAll: '14px' }) } : {}) }, quickReply);

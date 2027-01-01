@@ -5,11 +5,13 @@ import { menuImage } from './line-pics.js';
 import { open } from './logic.js';
 import { purge, Stop, text } from './web.js';
 
-const MENU_W = 2500, MENU_H = 843, Q = MENU_W / 4;
+// ภาพเมนู webapp/img/line-menu.jpg แถบบนและชั้นสินค้าสี่หมวดเหมือนหน้าแรกของเว็บ ปุ่มล่างสามปุ่ม เปลี่ยนภาพหรือปุ่มแล้วเพิ่มเลข LOOK บัญชีที่เชื่อมไว้แล้วจะได้เมนูใหม่เอง
+const LOOK = 2, MENU_W = 2500, TOP = 236, WALLS = 1020, MENU_H = 1686;
 function menuOf() {
   const tap = (label, data, more) => ({ type: 'postback', label, data, displayText: label, ...more });
-  return { size: { width: MENU_W, height: MENU_H }, selected: true, name: 'enzyme-by-arita', chatBarText: 'เลือกสินค้า',
-    areas: [tap('เลือกสินค้า', 'home'), tap('ดูตะกร้า', 'cart'), tap('ติดตามคำสั่งซื้อ', 'track'), tap('คุยกับแอดมิน', 'talk', { inputOption: 'openKeyboard' })].map((action, i) => ({ bounds: { x: i * Q, y: 0, width: Q, height: MENU_H }, action })) };
+  const shut = { inputOption: 'closeRichMenu' }, row = (y, height, list) => list.map((action, i) => { const x = Math.round(MENU_W * i / list.length); return { bounds: { x, y, width: Math.round(MENU_W * (i + 1) / list.length) - x, height }, action }; }); // กดแล้วเมนูย่อลง เห็นสินค้าเต็มจอ
+  return { size: { width: MENU_W, height: MENU_H }, selected: true, name: 'enzyme-by-arita', chatBarText: 'เมนูร้าน',
+    areas: [...row(0, TOP, [tap('เลือกสินค้า', 'home', shut)]), ...row(TOP, WALLS - TOP, [['k5', 'เสริมอาหาร K5'], ['care', 'ดูแลผิวพรรณ'], ['drink', 'เครื่องดื่ม'], ['home', 'ดูแลบ้าน']].map(([id, t]) => tap(t, 'cat|' + id, shut))), ...row(WALLS, MENU_H - WALLS, [tap('ดูตะกร้า', 'cart', shut), tap('ติดตามคำสั่งซื้อ', 'track', shut), tap('คุยกับแอดมิน', 'talk', { inputOption: 'openKeyboard' })])] };
 }
 // ส่วนที่หน้าเว็บเห็นได้ ไม่มีรหัส
 async function show(b, check) {
@@ -17,7 +19,7 @@ async function show(b, check) {
   try { const [me, h] = await Promise.all([about(b), hook(b).catch(() => ({}))]); return { ...out, ok: true, hook: h.active === true && h.endpoint === b.base + '/api/line', chat: me.chatMode === 'chat' }; }
   catch (e) { console.error('line check', e.message); return { ...out, ok: false }; }
 }
-export const state = async (check) => show(keepBox(await read('line')), check);
+export const state = async (check) => { const b = keepBox(await read('line')); await freshMenu(b); return show(b, check); };
 
 export async function connect(host, x) {
   const old = await read('line'), id = text(x.id, 20).replace(/\D/g, ''), secret = text(x.secret, 60).replace(/\s/g, '').toLowerCase() || (old && old.id === id ? old.secret : '');
@@ -29,9 +31,15 @@ export async function connect(host, x) {
   await update('line', () => b); keepBox(b);
   try { await setHook(b, b.base + '/api/line'); await testHook(b); } catch (e) { console.error('line hook', e.message); throw new Stop(502, 'line-hook'); }
   if (old && old.menu && old.id === id) await dropMenu(b, old.menu).catch((e) => console.error('line menu', e.message));
-  try { b.menu = await makeMenu(b, menuOf(), await menuImage()); await update('line', () => b); keepBox(b); } catch (e) { console.error('line menu', e.message); }
+  try { b.menu = await makeMenu(b, menuOf(), await menuImage()); b.look = LOOK; await update('line', () => b); keepBox(b); } catch (e) { console.error('line menu', e.message); }
   // ยังไม่ได้ใส่ไอดี LINE ในเว็บ ใส่ให้เลย ปุ่มทัก LINE ทั้งเว็บจะใช้บัญชีเดียวกัน
   if (b.basic && !open(await read('shop')).S.brand().line) { await update('shop', (d) => { const s = open(d); s.S.saveBrand({ line: b.basic }); return s.dump(); }); await purge('shop', 'tick'); }
   return show(b, true);
+}
+// เว็บเปลี่ยนเมนูใหม่หลังจากเชื่อมไว้แล้ว เปลี่ยนให้ครั้งเดียวเมื่อมีคนทักหรือเจ้าของเปิดหน้าแชท LINE
+export async function freshMenu(b) {
+  if (!b || !b.menu || b.look === LOOK) return; const was = b.menu;
+  const mine = await update('line', (d) => (!d || d.look === LOOK || d.menu !== was ? undefined : { ...d, look: LOOK })); keepBox(mine || (await read('line'))); if (!mine) return;
+  try { const menu = await makeMenu(mine, menuOf(), await menuImage()); keepBox(await update('line', (d) => (d ? { ...d, menu } : undefined))); await dropMenu(mine, was); } catch (e) { console.error('line menu', e.message); }
 }
 export async function disconnect() { const b = await read('line'); if (b && b.menu) await dropMenu(b, b.menu).catch((e) => console.error('line menu', e.message)); await dropFile('line.json'); keepBox(null); return { on: false }; }

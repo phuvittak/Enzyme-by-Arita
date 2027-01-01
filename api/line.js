@@ -4,6 +4,7 @@ import { same } from '../server/auth.js';
 import { ready } from '../server/db.js';
 import { box, signOf } from '../server/line-api.js';
 import { picture } from '../server/line-pics.js';
+import { freshMenu } from '../server/line-setup.js';
 import { shop, work } from '../server/line.js';
 import { json, Stop } from '../server/web.js';
 
@@ -23,7 +24,7 @@ export default { async fetch(req) {
   let b = await box(); if (!signed(b, raw, sign)) b = await box(20e3); // ร้านเพิ่งเปลี่ยนรหัส อ่านใหม่ได้ทุก 20 วินาที
   if (!signed(b, raw, sign)) return json({ error: 'sign' }, 403);
   let body; try { body = JSON.parse(raw.toString('utf8')); } catch { return json({ error: 'json' }, 400); }
-  const host = req.headers.get('x-forwarded-host') || req.headers.get('host'), job = work(b, 'https://' + host, body.events);
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host'), job = Promise.all([work(b, 'https://' + host, body.events), freshMenu(b).catch((e) => console.error('line menu', e.message))]);
   waitUntil(job); if (process.env.SHOP_DB) await job; // ตอบ LINE ทันที แล้วค่อยทำงานต่อ ในเครื่องทดลองรอให้เสร็จก่อน
   return json({});
 } };

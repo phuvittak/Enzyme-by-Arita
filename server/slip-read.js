@@ -1,16 +1,16 @@
 // อ่านรูปสลิป: QR เล็กบนสลิป กับข้อความวันที่และเวลาโอน ทำบนเซิร์ฟเวอร์ของเว็บเองทั้งหมด ไม่ส่งรูปออกไปที่ไหนและไม่ใช้ AI
 // ตัวอ่าน QR คือ zxing ตัวอ่านตัวหนังสือคือ tesseract ทั้งสองเป็น WebAssembly โหลดเมื่อมีสลิปเข้ามาเท่านั้น
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { gunzipSync } from 'node:zlib';
 
-const at = (p) => new URL('../node_modules/' + p, import.meta.url);
+// ไฟล์ .wasm และ .gz ต้องอยู่ใน includeFiles ของ vercel.json ด้วย
+const DATA = { tha: new URL('../node_modules/@tesseract.js-data/tha/4.0.0_best_int/tha.traineddata.gz', import.meta.url), eng: new URL('../node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', import.meta.url) };
 const sharp = async () => (await import('sharp')).default, SAFE = { limitInputPixels: 4e7 };
 // ลองใหม่ได้ถ้าโหลดครั้งแรกไม่สำเร็จ
 const once = (fn) => { let p; return () => (p = p || fn().catch((e) => { p = null; throw e; })); };
 
 const reader = once(async () => {
-  const z = await import('zxing-wasm/reader'), b = readFileSync(at('zxing-wasm/dist/reader/zxing_reader.wasm'));
+  const z = await import('zxing-wasm/reader'), b = readFileSync(new URL('../node_modules/zxing-wasm/dist/reader/zxing_reader.wasm', import.meta.url));
   await z.prepareZXingModule({ overrides: { wasmBinary: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }, fireImmediately: true }); return z.readBarcodes;
 });
 // ข้อความใน QR ทุกตัวที่เจอในรูป ภาพเล็กหรือเบลอลองขยายอีกรอบ
@@ -28,8 +28,8 @@ export async function codes(img) {
 
 const LANGS = { all: 'tha+eng', eng: 'eng' }, engines = {};
 const engine = (k) => (engines[k] = engines[k] || once(async () => {
-  const need = createRequire(import.meta.url), core = need('tesseract.js-core/tesseract-core-simd-lstm.js'), T = await core({ wasmBinary: readFileSync(at('tesseract.js-core/tesseract-core-simd-lstm.wasm')), print() {}, printErr() {} });
-  for (const l of LANGS[k].split('+')) T.FS.writeFile(`./${l}.traineddata`, gunzipSync(readFileSync(at(`@tesseract.js-data/${l}/4.0.0_best_int/${l}.traineddata.gz`))));
+  const core = (await import('tesseract.js-core/tesseract-core-simd-lstm.js')).default, T = await core({ wasmBinary: readFileSync(new URL('../node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm', import.meta.url)), print() {}, printErr() {} });
+  for (const l of LANGS[k].split('+')) T.FS.writeFile(`./${l}.traineddata`, gunzipSync(readFileSync(DATA[l])));
   const api = new T.TessBaseAPI(); if (api.Init(null, LANGS[k], 1)) throw new Error('ocr init'); return { T, api };
 }))();
 // อ่านตัวหนังสือจากรูปเป็นบรรทัด

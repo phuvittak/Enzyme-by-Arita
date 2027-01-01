@@ -30,6 +30,8 @@ window.Net = (function () {
     }).then(function (r) { S.keepBought(r.order); S.clearCart(); S.drop('sending'); return r.order; }, function (e) { if (e.data && e.data.shop) S.republish(e.data.shop); throw e; });
   }
   function slip(o, img) { return call('api/slip', { id: o.id, phone: o.customer.phone, img: img }, 40000).then(function (r) { S.keepBought(r.order, true); return r.order; }); }
+  // บอกร้านว่าลูกค้าบันทึกรูป QR แล้ว ไม่สำเร็จก็ไม่กวนลูกค้า
+  function savedQr(o) { return call('api/slip', { op: 'qr', id: o.id, phone: o.customer.phone }).catch(function () {}); }
   function track(list) {
     return call('api/track', { list: list }).then(function (r) {
       var fresh = r.orders.filter(function (o) { var was = S.seen(o.id); return !was || JSON.stringify(was) !== JSON.stringify(o); });
@@ -126,6 +128,8 @@ window.Net = (function () {
   function can(k) { return !on || !me || me.owner || (k !== 'owner' && me.can.indexOf(k) > -1); }
   function who() { return !on || !me ? { owner: true, name: '' } : me; }
   function staff(b) { return admin(b); }
+  // ทำคำสั่งหลังบ้านที่เปลี่ยนคำสั่งซื้อ แล้ววาดหน้าใหม่ด้วยข้อมูลที่ได้กลับมา
+  function pull(b) { return admin(b, 30000).then(function (r) { adopt(r); redraw(); return r; }); }
   document.addEventListener('click', function (e) { if (e.target.closest('[data-leave]')) { if (pending()) U.toast('<span>กำลังบันทึกอยู่ กรุณารอสักครู่</span>'); else leave(); } });
   function older() { all = true; return load().then(redraw); }
   function typing() { var a = document.activeElement; return !!document.querySelector('dialog.dlg') || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
@@ -212,5 +216,5 @@ window.Net = (function () {
       } });
   }
 
-  return { line: line, lineOn: lineOn, lineStart: lineStart, slip: slip, latest: latest, can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { line: line, lineOn: lineOn, lineStart: lineStart, slip: slip, savedQr: savedQr, pull: pull, latest: latest, can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

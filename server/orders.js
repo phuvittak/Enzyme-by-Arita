@@ -2,7 +2,10 @@
 // คิดราคาใหม่จากราคาในร้านเสมอ ไม่เชื่อราคาที่ส่งมา
 import { read, update } from './db.js';
 import { dropImage, keepImage } from './images.js';
-import { fileOf, open, plain, publicShop, thai } from './logic.js';
+import { entry, orderName, put } from './log.js';
+import { fileOf, months, open, plain, publicShop, thai } from './logic.js';
+import { ask } from './slip-bank.js';
+import { inspect } from './slip.js';
 import { purge, Stop, text } from './web.js';
 
 const DAY_MAX = 60, MONTH_MAX = 700; // กันคนกดสั่งรัว ๆ จนที่เก็บข้อมูลแบบฟรีเต็มโควตา
@@ -56,13 +59,34 @@ const putBack = (o) => update('shop', (d) => { const { S, dump } = open(d); S.mo
 
 // ---------- สลิป ----------
 const EACH = 3, SLIP_MAX = 300; // กันแนบรัว ๆ จนที่เก็บข้อมูลแบบฟรีเต็มโควตา
-// เก็บสลิปกับคำสั่งซื้อที่ mine(o) เป็นจริง ร้านเป็นคนตรวจเงินเข้าแล้วเปลี่ยนสถานะเอง
+const ROBOT = { id: 'sys', name: 'ระบบตรวจสลิป' };
+// ร้านยังไม่ได้ใส่กุญแจบริการตรวจสลิป ร้านเป็นคนตรวจเงินเข้าแล้วเปลี่ยนสถานะเอง ใส่แล้วและผ่านทุกข้อ เปลี่ยนเป็นชำระเงินแล้วให้ทันที
+async function check(img, file, o) {
+  const docs = await Promise.all(months(4).map(async (f) => [f, await read(f)])), pay = open(await read('shop')).S.brand().pay; // refs จำเลขอ้างอิงที่ใช้ไปแล้ว อยู่ต่อแม้ร้านลบคำสั่งซื้อ
+  return inspect(img, o, (k) => docs.some(([, d]) => d && d.refs && d.refs[k] && d.refs[k] !== o.id), pay);
+}
+function settle(d, o, sc) {
+  const { paid, ...keep } = sc; o.sc = keep; delete o.sc.key; if (sc.key) d.refs = { ...d.refs, [sc.key]: o.id };
+  if (paid && o.status === 'new') { open(null).S.patchOrder(o, { status: 'paid' }); put(d, entry(ROBOT, 'order', 'ธนาคารยืนยันสลิปแล้ว', orderName(o), [['ยอดโอน', '฿' + sc.svc.amount.toLocaleString('en-US')]])); }
+}
+// เก็บสลิปกับคำสั่งซื้อที่ mine(o) เป็นจริง สลิปที่ไม่ผ่านไม่ถูกเก็บและไม่นับครั้ง
 export async function attachSlip(file, mine, img) {
   const find = (d) => {
     const o = d && d.list.find(mine); if (!o) throw new Stop(404, 'gone');
     if (o.status !== 'new' || o.pay === 'cod') throw new Stop(409, 'slip-closed'); if ((o.slipN || 0) >= EACH) throw new Stop(429, 'slip-many'); if ((d.slips || 0) >= SLIP_MAX) throw new Stop(503, 'full'); return o;
   };
-  find(await read(file)); const name = await keepImage(img, 5e5, true); let old = '', out;
-  try { await update(file, (d) => { const o = find(d); old = o.slip || ''; delete o.hold; o.slip = name; o.slipAt = new Date().toISOString(); o.slipN = (o.slipN || 0) + 1; d.slips = (d.slips || 0) + 1; out = o; return d; }); } catch (e) { await dropImage(name); throw e; }
+  const first = find(await read(file)), sc = await check(img, file, first), name = await keepImage(img, 5e5, true); let old = '', out;
+  try { await update(file, (d) => { const o = find(d); if (sc.key && d.refs && d.refs[sc.key] && d.refs[sc.key] !== o.id) throw new Stop(409, 'slip-used'); old = o.slip || ''; delete o.hold; o.slip = name; o.slipAt = new Date().toISOString(); o.slipN = (o.slipN || 0) + 1; d.slips = (d.slips || 0) + 1; settle(d, o, sc); out = o; return d; }); } catch (e) { await dropImage(name); throw e; }
   if (old) await dropImage(old); await purge('tick'); return out;
+}
+// ลูกค้ากดบันทึกรูป QR: จำครั้งแรกครั้งเดียว เวลาที่ใช้ตัดสินสลิปคือเวลาที่ออก QR (o.at) ซึ่งมาก่อนเสมอ
+export async function savedQr(file, mine) {
+  let at = ''; await update(file, (d) => { const o = d && d.list.find(mine); if (!o) throw new Stop(404, 'gone'); at = o.qrSave || ''; if (at || o.status !== 'new') return; at = o.qrSave = new Date().toISOString(); return d; }); return at;
+}
+// ร้านกดถามธนาคารอีกครั้ง เช่น ตอนส่งสลิปธนาคารยังไม่มีข้อมูล
+export async function askAgain(id) {
+  const file = fileOf(id), o = file && ((await read(file)) || { list: [] }).list.find((x) => x.id === id); if (!o || !o.sc || !o.sc.qr) throw new Stop(404, 'gone');
+  const r = await ask(o.sc.qr, o, open(await read('shop')).S.brand().pay); if (!r) throw new Stop(409, 'slip-off');
+  const d = await update(file, (d) => { const x = d.list.find((y) => y.id === id); if (!x || !x.sc || x.sc.qr !== o.sc.qr) return; const flags = [...r.flags, ...(r.stop ? [r.stop] : [])]; settle(d, x, { ...x.sc, svc: r.svc, flags, paid: !flags.length && !!r.svc.at }); return d; });
+  await purge('tick'); return d;
 }

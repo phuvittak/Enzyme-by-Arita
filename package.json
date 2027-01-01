@@ -2,15 +2,21 @@
   "name": "enzyme-by-arita",
   "private": true,
   "type": "module",
-  "engines": { "node": "24.x" },
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "node server/dev.js",
     "test": "node --test"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/tha": "1.0.0",
     "@vercel/blob": "3.0.1",
     "@vercel/functions": "4.0.9",
     "nodemailer": "11.4.1",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "tesseract.js-core": "6.1.2",
+    "zxing-wasm": "3.1.9"
   }
 }

@@ -4,7 +4,7 @@
   "buildCommand": "",
   "outputDirectory": "webapp",
   "regions": ["sin1"],
-  "functions": { "api/*.js": { "includeFiles": "{webapp/data/products.js,webapp/data/brand.js,webapp/data/thai-address.js,webapp/img/*.webp,webapp/img/line-menu.jpg,webapp/data/faq.js,webapp/js/qr.js,webapp/js/store.js,webapp/js/ui.js,webapp/js/answers.js,server/setup.json}", "maxDuration": 20 } },
+  "functions": { "api/*.js": { "includeFiles": "{webapp/data/products.js,webapp/data/brand.js,webapp/data/thai-address.js,webapp/img/*.webp,webapp/img/line-menu.jpg,webapp/data/faq.js,webapp/js/qr.js,webapp/js/store.js,webapp/js/ui.js,webapp/js/answers.js,server/setup.json,node_modules/zxing-wasm/dist/reader/zxing_reader.wasm,node_modules/tesseract.js-core/tesseract-core-simd-lstm.*,node_modules/@tesseract.js-data/*/4.0.0_best_int/*.gz}", "maxDuration": 30 } },
   "redirects": [
     { "source": "/:path((?!api/).*)", "has": [{ "type": "host", "value": "enzyme-by-arita.vercel.app" }], "destination": "https://enzymebyarita.vercel.app/:path", "permanent": false },
     { "source": "/admin", "destination": "/#admin", "permanent": false }

@@ -2,6 +2,10 @@
 // ข้อจำกัดของ LINE: การ์ดเลื่อนชุดละไม่เกิน 12 ใบ ปุ่มด่วนไม่เกิน 13 ปุ่ม ชื่อปุ่มไม่เกิน 20 ตัวอักษร ตอบครั้งละไม่เกิน 5 ข้อความ
 import { catPic, logoPic, productPic } from './line-pics.js';
 
+const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+// เวลาไทย แบบเดียวกับ stamp ใน webapp/js/ui.js
+export function stamp(t) { const z = /Z$/.test(t), d = z ? new Date(+new Date(t) + 252e5).toISOString() : String(t), day = `${+d.slice(8, 10)} ${MONTH(d)} ${+d.slice(0, 4) + 543}`; return d.length < 16 ? day : `${day} เวลา ${d.slice(11, z ? 19 : 16)} น.`; }
+const MONTH = (d) => MON[+d.slice(5, 7) - 1];
 export const baht = (n) => (Math.round(n * 100) / 100).toLocaleString('en-US');
 const MUTED = '#4c5261', RULE = '#dcdad5', TINT = '#f5f4f1', WALL = { k5: '#decead', care: '#e1cac4', drink: '#cad1dd', home: '#c2d6cd' };
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
@@ -102,7 +106,7 @@ export function pay(x, o, ways, quickReply) {
   const pp = ways.includes('promptpay'), bank = ways.includes('bank');
   return flex(`โอนเงิน ${baht(o.total)} บาท คำสั่งซื้อ ${o.id}`, { type: 'bubble', size: 'mega', ...band(x, 'โอนเงิน', 'คำสั่งซื้อ ' + o.id), body: box('vertical', [txt(baht(o.total) + ' บาท', { size: 'xxl', weight: 'bold', color: inkOf(x) }),
     pp && txt('พร้อมเพย์ ' + (p.promptpay.name || p.promptpay.id)), bank && line(), bank && txt([p.bank.bank, p.bank.name].filter(Boolean).join(' · ')), bank && txt(p.bank.no, { size: 'lg', weight: 'bold', color: inkOf(x) }),
-    line('lg'), ...(pp ? [step(1, 'กดค้างที่รูป QR ด้านล่าง แล้วบันทึกรูป'), step(2, 'เปิดแอปธนาคาร เลือกสแกนจากรูปภาพ ยอดเงินขึ้นให้เอง'), step(3, 'ส่งรูปสลิปกลับมาในแชทนี้')] : [step(1, 'โอนเงินตามยอดด้านบน'), step(2, 'ส่งรูปสลิปกลับมาในแชทนี้')])], { paddingAll: '18px', spacing: 'sm' }),
+    txt(`จองเวลาไว้ ${stamp(o.at)} รับเฉพาะสลิปที่โอนหลังเวลานี้`, { size: 'sm' }), line('lg'), ...(pp ? [step(1, 'กดค้างที่รูป QR ด้านล่าง แล้วบันทึกรูป'), step(2, 'เปิดแอปธนาคาร เลือกสแกนจากรูปภาพ ยอดเงินขึ้นให้เอง'), step(3, 'ส่งรูปสลิปกลับมาในแชทนี้')] : [step(1, 'โอนเงินตามยอดด้านบน'), step(2, 'ส่งรูปสลิปกลับมาในแชทนี้')])], { paddingAll: '18px', spacing: 'sm' }),
     ...(bank ? { footer: box('vertical', [btn(x, { type: 'clipboard', label: 'คัดลอกเลขบัญชี', clipboardText: String(p.bank.no) })], { paddingAll: '14px' }) } : {}) }, quickReply);
 }
 export const image = (url, quickReply) => ({ type: 'image', originalContentUrl: url, previewImageUrl: url, ...(quickReply ? { quickReply } : {}) });

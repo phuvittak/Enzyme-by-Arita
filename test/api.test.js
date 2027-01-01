@@ -10,7 +10,7 @@ const dir = mkdtempSync(join(tmpdir(), 'shop-')), token = randomBytes(24).toStri
 process.env.SHOP_DB = dir; process.env.SHOP_SETUP = join(dir, 'setup.json');
 writeFileSync(process.env.SHOP_SETUP, JSON.stringify({ hash: createHash('sha256').update(token).digest('hex'), until: '2099-01-01' }));
 const api = Object.fromEntries(await Promise.all(['published', 'order', 'track', 'admin', 'img', 'chat', 'member'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
-const { open, thai } = await import('../server/logic.js'), db = await import('../server/db.js');
+const { mini, slipPic } = await import('./slip-kit.js'), { open, thai } = await import('../server/logic.js'), db = await import('../server/db.js');
 
 let jar = '', ip = 0;
 async function call(name, body, { who = true, origin = 'http://shop.test', from } = {}) {
@@ -268,7 +268,7 @@ test('สถานะออนไลน์: เห็นเฉพาะร้า
 
 test('สลิปและอีเมลใหม่: ต้องรู้เบอร์ แนบได้ 3 ครั้ง ลบแล้วรูปหาย อีเมลเดิมอยู่จนกว่าจะยืนยัน', async () => {
   const { existsSync, readFileSync } = await import('node:fs'), { slip } = { slip: (await import('../api/slip.js')).default }; api.slip = slip;
-  const img = 'data:image/png;base64,' + Buffer.from('slip' + PASS).toString('base64'), f = buy(), o = await call('order', f, { who: false }); assert.equal(o.status, 200, o.error);
+  const img = await slipPic(), f = buy(), o = await call('order', f, { who: false }); assert.equal(o.status, 200, o.error);
   const put = (x = {}) => call('slip', { id: f.id, phone: f.customer.phone, img, ...x }, { who: false }), find = async () => Object.values((await admin('load')).orders).flat().find((x) => x.id === f.id), at = (n) => existsSync(join(dir, 'img', n.slice(2)));
   assert.equal((await put({ phone: '0899999999' })).status, 404); assert.equal((await put({ img: 'x' })).status, 400); const r = await put(); assert.equal(r.status, 200); assert.deepEqual([r.order.slip, r.order.status], [true, 'new']);
   const one = (await find()).slip; assert.ok(at(one)); assert.equal((await put()).status, 200); const two = (await find()).slip; assert.ok(!at(one) && at(two)); await put(); assert.equal((await put()).error, 'slip-many');
@@ -286,8 +286,36 @@ test('โอนก่อนคำสั่งซื้อจึงเข้า�
   const f = buy({ pay: 'promptpay' }), ids = async () => Object.values((await admin('load')).orders).flat().map((x) => x.id), r = await call('order', f, { who: false }); assert.deepEqual([r.status, r.order.hold], [200, true], r.error);
   assert.ok(!(await ids()).includes(f.id)); const t = await call('track', { list: [{ id: f.id, phone: f.customer.phone }] }, { who: false }); assert.equal(t.orders[0].hold, true); assert.equal((await call('order', buy({ pay: 'cod' }), { who: false })).status, 409);
   const month = Object.values((await act(['updateOrder', f.id, { track: 'x' }])).orders).flat(); assert.ok(!month.some((x) => x.hold));
-  const s = await call('slip', { id: f.id, phone: f.customer.phone, img: 'data:image/png;base64,' + Buffer.from('p' + PASS).toString('base64') }, { who: false }); assert.equal(s.status, 200); assert.ok(!s.order.hold); assert.ok((await ids()).includes(f.id));
+  const s = await call('slip', { id: f.id, phone: f.customer.phone, img: await slipPic() }, { who: false }); assert.equal(s.status, 200, s.error); assert.ok(!s.order.hold); assert.ok((await ids()).includes(f.id));
   if (pay) await act(['saveBrand', { pay }]);
+});
+test('ตรวจสลิป: ต้องมี QR ของสลิป ไม่ซ้ำ โอนหลังเวลาที่จอง อ่านไม่ชัดรับไว้ให้ร้านดู และไม่มีใครติดค้าง', async () => {
+  const put = async (f, img) => call('slip', { id: f.id, phone: f.customer.phone, img }, { who: false }), make = async () => { const f = buy({ pay: 'promptpay' }), r = await call('order', f, { who: false }); assert.equal(r.status, 200, r.error); return f; }, all = async () => Object.values((await admin('load')).orders).flat(), find = async (f) => (await all()).find((x) => x.id === f.id);
+  const pay = (await admin('load')).shop.brand?.pay; await act(['saveBrand', { pay: { promptpay: { on: true, id: '0812345678', name: 'ก' } } }]); const a = await make(), b = await make(), { QR } = open(null), day = (n) => new Date(Date.now() - n * 864e5);
+  assert.equal((await put(a, await slipPic({ qr: null }))).error, 'slip-noqr'); assert.equal((await put(a, await slipPic({ qr: QR.promptPayPayload('0812345678', a.total) }))).error, 'slip-noqr', 'QR รับเงินของร้านไม่ใช่สลิป'); assert.equal((await put(a, await slipPic({ qr: mini('004', 'ABC123').slice(0, -1) + 'Z' }))).error, 'slip-noqr');
+  const old = await put(a, await slipPic({ at: day(1) })); assert.equal(old.error, 'slip-old'); assert.equal(old.slipAt.slice(0, 10), thai(day(1)).slice(0, 10)); assert.ok(old.orderAt); assert.equal((await put(a, await slipPic({ at: new Date(Date.now() - 3 * 60e3) }))).error, 'slip-old', 'วันเดียวกันแต่ก่อนเวลาที่จอง');
+  assert.equal((await put(a, await slipPic({ at: null, qr: mini('014', thai(day(2)).slice(0, 10).replace(/-/g, '') + 'abcd1234') }))).error, 'slip-old', 'วันที่ในเลขอ้างอิง'); assert.ok(!(await find(a)), 'ใบที่ไม่ผ่านไม่ถูกเก็บ ร้านยังไม่เห็น');
+  const qr = mini('004', 'REF' + PASS), ok = await put(a, await slipPic({ qr })); assert.equal(ok.status, 200, ok.error); const o = await find(a); assert.deepEqual([o.sc.bank, o.sc.flags, o.slipN, o.status], ['กสิกรไทย', [], 1, 'new']); assert.match(o.sc.seen, /T\d\d:\d\d$/); assert.ok(!/"sc"|qrSave|REF/.test(JSON.stringify(ok)));
+  assert.equal((await put(b, await slipPic({ qr }))).error, 'slip-used'); assert.equal((await put(a, await slipPic({ qr }))).status, 200, 'ใบเดิมกับคำสั่งซื้อเดิมส่งซ้ำได้'); await act(['removeOrders', [a.id]]); assert.equal((await put(b, await slipPic({ qr }))).error, 'slip-used', 'ลบคำสั่งซื้อแล้วสลิปยังใช้ซ้ำไม่ได้');
+  assert.equal((await put(b, await slipPic({ at: null }))).status, 200); assert.deepEqual((await find(b)).sc.flags, ['time']);
+  const f = await make();
+  const save = () => call('slip', { op: 'qr', id: f.id, phone: f.customer.phone }, { who: false }), t1 = await save(); assert.match(t1.at, /:\d\d\.\d+Z$/); assert.equal((await save()).at, t1.at, 'กดซ้ำเวลาไม่เลื่อน'); assert.equal((await call('slip', { op: 'qr', id: f.id, phone: '0899999999' }, { who: false })).status, 404);
+  assert.ok(!(await find(f))); await act(['takeOrder', f.id]); assert.equal((await find(f)).qrSave, t1.at); if (pay) await act(['saveBrand', { pay }]);
+});
+test('บริการตรวจสลิป: กุญแจไม่หลุด ผ่านทุกข้อเป็นชำระแล้วทันที ผิดบัญชีหรือก่อนเวลาไม่รับ บริการล่มยังรับไว้ให้ร้านตรวจ', async () => {
+  const KEY = 'test-' + randomBytes(12).toString('hex'), web = globalThis.fetch, asked = []; let reply = {}, mode = 'ok';
+  globalThis.fetch = async (u, o) => { asked.push([String(u), o.headers.Authorization, o.body]); if (mode === 'down') throw new Error('net'); if (String(u).endsWith('/info')) return new Response(JSON.stringify(o.headers.Authorization === 'Bearer ' + KEY ? { success: true, data: { application: { quota: { remaining: 42 } } } } : { success: false, error: { code: 'INVALID_API_KEY' } }), { status: o.headers.Authorization === 'Bearer ' + KEY ? 200 : 401 }); return reply.code ? new Response(JSON.stringify({ success: false, error: { code: reply.code } }), { status: 404 }) : new Response(JSON.stringify({ success: true, data: reply }), { status: 200 }); };
+  const say = (amount, over = {}) => ({ matchedAccount: null, rawSlip: { date: new Date(over.at || Date.now()).toISOString(), amount: { amount }, sender: { account: { name: { th: 'นาย ผู้โอน ท.' } } }, receiver: { account: { name: { th: 'ร้าน ก.' }, proxy: { type: 'MSISDN', account: over.to || 'xxx-xxx-5678' } } } } });
+  try {
+    const pay = (await admin('load')).shop.brand?.pay; await act(['saveBrand', { pay: { promptpay: { on: true, id: '0812345678', name: 'ก' }, bank: { on: false } } }]);
+    assert.equal((await admin('slipKeySave', { key: 'wrong-key-wrong-key' })).error, 'slip-key'); assert.equal((await admin('slipKey')).on, false); const r = await admin('slipKeySave', { key: KEY }); assert.deepEqual([r.on, r.left], [true, 42], r.error); assert.ok(!JSON.stringify([r, await admin('slipKey'), await admin('load'), await admin('log')]).includes(KEY));
+    const put = async (x, pic) => { const f = buy({ pay: 'promptpay' }); assert.equal((await call('order', f, { who: false })).status, 200); reply = typeof x === 'function' ? x(f) : x; return [f, await call('slip', { id: f.id, phone: f.customer.phone, img: pic || (await slipPic({ at: null })) }, { who: false })]; }, find = async (f) => Object.values((await admin('load')).orders).flat().find((x) => x.id === f.id);
+    let [f, s] = await put((f) => say(f.total)); assert.deepEqual([s.status, s.order.status], [200, 'paid'], s.error); assert.equal((await find(f)).sc.svc.from, 'นาย ผู้โอน ท.'); assert.ok(!JSON.stringify(s).includes('ผู้โอน')); assert.ok((await admin('log')).log.some((e) => e.n === 'ระบบตรวจสลิป' && e.o.includes(f.id))); assert.deepEqual(Object.keys(JSON.parse(asked.at(-1)[2])).sort(), ['matchAccount', 'payload']);
+    [f, s] = await put((f) => say(f.total - 1)); assert.deepEqual([s.status, s.order.status], [200, 'new']); assert.deepEqual((await find(f)).sc.flags, ['less']);
+    [f, s] = await put((f) => say(f.total, { to: 'xxx-xxx-9999' })); assert.equal(s.error, 'slip-to'); [f, s] = await put((f) => say(f.total, { at: Date.now() - 2 * 60e3 })); assert.equal(s.error, 'slip-old'); [f, s] = await put({ code: 'SLIP_NOT_FOUND' }); assert.equal(s.error, 'slip-fake'); assert.ok(!(await find(f)));
+    [f, s] = await put({ code: 'SLIP_PENDING' }); assert.equal(s.order.status, 'new'); assert.ok((await find(f)).sc.flags.includes('wait')); reply = say(f.total); const again = Object.values((await admin('slipAgain', { id: f.id })).orders).flat().find((x) => x.id === f.id); assert.deepEqual([again.status, again.sc.flags], ['paid', []]);
+    mode = 'down'; [f, s] = await put({}); assert.deepEqual([s.status, s.order.status], [200, 'new']); assert.ok((await find(f)).sc.flags.includes('down')); mode = 'ok'; assert.equal((await admin('slipKeyDrop')).on, false); assert.equal(await db.read('slipkey'), null); if (pay) await act(['saveBrand', { pay }]);
+  } finally { globalThis.fetch = web; }
 });
 test('ลูกค้าลบบัญชี: เคยซื้อเก็บชื่อและช่องทางติดต่อ ไม่เคยซื้อหรือยกเลิกหมดแล้วหายทั้งหมด', async () => {
   const shop = jar, people = async () => { const was = jar; jar = shop; const r = await admin('load'); jar = was; return r.members; }, asShop = async (...o) => { const was = jar; jar = shop; const r = await act(...o); jar = was; return r; };

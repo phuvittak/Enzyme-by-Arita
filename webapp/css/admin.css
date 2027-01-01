@@ -141,3 +141,4 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--ink); margin:
 /* ประวัติการทำงาน */
 .lgf { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 12px; margin-bottom: 14px; } .lga { font-weight: 600; } .lga.x { color: #a3282d; } .lgt td { vertical-align: top; } .lgt td:nth-child(3) small { display: block; overflow-wrap: anywhere; }
 .lgc { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .lgc li { overflow-wrap: anywhere; } .lgc span, .lgc s { color: var(--muted); } .lgc b { font-weight: 600; } .lgc svg { vertical-align: -2px; }
+.fl { color: #a3260f; font-weight: 600; } .od .kv + .note { margin: 12px 0; } .od .slimg { margin-top: 12px; }

@@ -385,3 +385,4 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
   .cb-f { right: 14px; } .ln-f { left: auto; right: 72px; font-size: 15px; text-decoration: none; }
   .cb.away:not(.open) :is(.cb-f:not(.dot, :focus-visible), .ln-f:not(:focus-visible)) { transform: translateY(20px); opacity: 0; pointer-events: none; }
 }
+.qr .btn svg { width: 22px; height: 22px; margin: 0; } .payp .since { margin-top: 8px; max-width: 62ch; } .qr .btn { margin-top: 14px; } .qr .small { margin-top: 8px; } .slipb #tochat[hidden] { display: none; } .qrbig { width: 100%; max-width: 380px; margin: 14px auto 0; display: block; border: 1px solid var(--rule); }

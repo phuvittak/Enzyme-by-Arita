@@ -104,10 +104,14 @@ async function slip(x, s, user, msg) {
   limit('line slip ' + user, 10, 60); limit('line slip', 80, 60);
   let o; try { o = await attachSlip(fileOf(id), (y) => y.id === id && !!y.line && y.line.u === user, await slipOf(await photo(x.box, msg.id))); } catch (e) {
     if (!(e instanceof Stop)) { console.error('line slip', e.message); return [C.say('รับรูปไม่สำเร็จ กรุณาส่งรูปสลิปอีกครั้ง', C.quick({ type: 'cameraRoll', label: 'เลือกรูปสลิป' }, TALK))]; }
+    // สลิปไม่ผ่าน บอกเหตุผล ส่งใหม่ได้ทันที และแอดมินเห็นรูปนี้ในแชทอยู่แล้ว
+    const no = { 'slip-noqr': 'ไม่พบ QR ของสลิปในรูปนี้ กรุณาส่งรูปสลิปเต็มใบจากแอปธนาคารที่ไม่ถูกตัดหรือเบลอ', 'slip-used': 'สลิปใบนี้เคยใช้กับคำสั่งซื้ออื่นแล้ว', 'slip-old': () => `สลิปนี้โอนก่อนเวลาที่จองไว้\nสลิปโอน ${C.stamp(e.more.slipAt)}\nคำสั่งซื้อจองเวลาไว้ ${C.stamp(e.more.orderAt)}`, 'slip-fake': 'ธนาคารไม่พบรายการโอนของสลิปนี้', 'slip-to': 'สลิปนี้โอนเข้าบัญชีอื่น ไม่ใช่บัญชีของร้าน' }[e.message];
+    if (no) { s.owe = id; s.step = 'slip'; return [C.say(`${typeof no === 'function' ? no() : no}\n\nถ้าโอนให้คำสั่งซื้อ ${id} แล้วจริง กดคุยกับแอดมิน แอดมินจะตรวจรูปนี้ให้`, C.quick({ type: 'cameraRoll', label: 'เลือกรูปสลิป' }, TALK, HOME))]; }
     s.owe = ''; s.step = ''; hold(s, CHAT);
     return [C.say(e.message === 'slip-closed' ? `ร้านยืนยันคำสั่งซื้อ ${id} แล้ว ไม่ต้องส่งสลิปเพิ่ม` : e.message === 'gone' ? 'ไม่พบคำสั่งซื้อนี้ในระบบ แอดมินจะตรวจรูปนี้ให้ในแชท' : `แอดมินจะตรวจสลิปของคำสั่งซื้อ ${id} จากรูปในแชทนี้ กรุณารอสักครู่`, C.quick(HOME))];
   }
   s.owe = ''; s.step = ''; s.sent = { id, at: Date.now() }; hold(s, PAID);
+  if (o.status === 'paid') return [C.say(`ได้รับเงินแล้ว\nคำสั่งซื้อ ${id}\nยอดรวม ${C.baht(o.total)} บาท\n\nร้านจะเริ่มจัดเตรียมสินค้าให้`, C.quick(C.post('เลือกซื้อเพิ่ม', 'home'), TALK))];
   return [C.say(`ได้รับสลิปแล้ว\nคำสั่งซื้อ ${id}\nยอดรวม ${C.baht(o.total)} บาท\n\nกรุณารอแอดมินตรวจยอดและตอบกลับในแชทนี้`, C.quick(o.slipN < 3 ? C.post('ส่งรูปผิด ส่งใหม่', 'again') : null, C.post('เลือกซื้อเพิ่ม', 'home'), TALK))];
 }
 

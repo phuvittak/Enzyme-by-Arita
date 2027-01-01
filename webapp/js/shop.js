@@ -340,23 +340,49 @@ window.Shop = (function () {
     var p = S.brand().pay, pp = p.promptpay.on && window.MEQR.isValidId(p.promptpay.id), bk = p.bank.on && p.bank.no; if (o.ship == null) return [];
     return [pp && o.pay !== 'bank' ? 'promptpay' : '', bk && o.pay !== 'promptpay' ? 'bank' : ''].filter(Boolean);
   }
+  // รูป QR สำหรับบันทึก: ยอด ชื่อบัญชี เลขคำสั่งซื้อ และเวลาที่จองไว้ อยู่ในรูปเดียว
+  function qrCard(o, pp) {
+    return new Promise(function (ok, no) {
+      var im = new Image(); im.onerror = no; im.onload = function () {
+        var W = 1000, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = 1360; g.fillStyle = '#fff'; g.fillRect(0, 0, W, c.height); g.textAlign = 'center';
+        function say(t, y, f, k) { g.fillStyle = k || '#2f3851'; g.font = f + ' ' + getComputedStyle(document.body).fontFamily; g.fillText(t, W / 2, y, W - 80); }
+        say(S.brand().name, 90, '600 48px'); say(baht(o.total) + ' บาท', 190, '600 84px'); g.drawImage(im, 120, 230, 760, 760); say(pp.name || 'พร้อมเพย์ ' + pp.id, 1060, '600 46px'); say('คำสั่งซื้อ ' + o.id, 1130, '400 38px'); say('จองเวลาไว้ ' + U.stamp(o.at), 1200, '400 38px'); say('โอนหลังเวลานี้ แล้วแนบสลิปที่หน้าเว็บ', 1270, '400 34px', '#5d6475');
+        c.toBlob(function (b) { if (b) ok({ blob: b, url: c.toDataURL('image/png') }); else no(); }, 'image/png');
+      }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(window.MEQR.promptPaySvg(pp.id, o.total, { fit: 760 }).replace(/<svg (?![^>]*xmlns=)/, '<svg xmlns="http://www.w3.org/2000/svg" '));
+    });
+  }
+  // iPhone บันทึกลงคลังรูปผ่านเมนูแชร์ เครื่องอื่นดาวน์โหลด โทรศัพท์เห็นรูปใหญ่ให้กดค้างบันทึกได้ด้วย เผื่อแอปที่เปิดอยู่ไม่ให้ดาวน์โหลด
+  function keepQr(o, c) {
+    var name = 'QR-' + o.id + '.png', f = null, touch = matchMedia('(pointer: coarse)').matches; try { f = new File([c.blob], name, { type: 'image/png' }); } catch (e) {}
+    if (touch) U.dialog({ key: 'qr', title: 'บันทึกรูป QR', cls: 'small', body: '<p>ถ้ารูปไม่ลงเครื่องเอง ให้กดค้างที่รูปแล้วเลือกบันทึก</p><img class="qrbig" src="' + c.url + '" alt="QR ชำระเงิน ' + baht(o.total) + ' บาท">' });
+    if (touch && f && /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f] }).catch(function () {});
+    var a = document.createElement('a'); a.href = URL.createObjectURL(c.blob); a.download = name; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000); if (!touch) U.toast(icon('check') + '<span>บันทึกรูป QR แล้ว</span>');
+  }
   function pay(id) {
     var o = S.seen(id); if (!o || !Net.on || o.byHand || o.status !== 'new' || o.pay === 'cod') return order(id);
-    var p = S.brand().pay, w = payWays(o), lead = w.length ? '<p class="amt">' + baht(o.total) + ' บาท</p>' + (o.hold ? '<p>ร้านจะได้รับคำสั่งซื้อนี้หลังโอนเงินและแนบสลิปแล้ว</p>' : '') : '<p>ร้านจะแจ้งเลขบัญชี' + (o.ship == null ? 'และค่าจัดส่ง' : '') + 'ให้ก่อน ได้รับแล้วโอนเงินและแนบสลิปที่หน้านี้ได้เลย</p>';
+    var p = S.brand().pay, w = payWays(o), lead = w.length ? '<p class="amt">' + baht(o.total) + ' บาท</p>' + (o.hold ? '<p>ร้านจะได้รับคำสั่งซื้อนี้หลังโอนเงินและแนบสลิปแล้ว</p>' : '') + '<p class="since">ระบบจองเวลาไว้ที่ <b>' + U.stamp(o.at) + '</b> รับเฉพาะสลิปที่โอนหลังเวลานี้</p>' : '<p>ร้านจะแจ้งเลขบัญชี' + (o.ship == null ? 'และค่าจัดส่ง' : '') + 'ให้ก่อน ได้รับแล้วโอนเงินและแนบสลิปที่หน้านี้ได้เลย</p>';
     return { title: 'ชำระเงิน', html: '<section class="wrap band payp"><h1 tabindex="-1">ชำระเงิน</h1><p class="muted">คำสั่งซื้อ ' + esc(o.id) + '</p>' + lead + '<div class="two pay2"><div>' +
-      (w.indexOf('promptpay') > -1 ? '<div class="qr"><h2>สแกนด้วยแอปธนาคาร</h2>' + window.MEQR.promptPaySvg(p.promptpay.id, o.total) + '<p>' + esc(p.promptpay.name || 'พร้อมเพย์ ' + p.promptpay.id) + '</p></div>' : '') +
+      (w.indexOf('promptpay') > -1 ? '<div class="qr"><h2>สแกนด้วยแอปธนาคาร</h2>' + window.MEQR.promptPaySvg(p.promptpay.id, o.total) + '<p>' + esc(p.promptpay.name || 'พร้อมเพย์ ' + p.promptpay.id) + '</p><button type="button" class="btn ghost" id="qrsave">' + icon('down') + 'บันทึกรูป QR</button><p class="small">จ่ายจากเครื่องเดียวกัน ให้บันทึกรูปแล้วเปิดจากแอปธนาคาร</p></div>' : '') +
       (w.indexOf('bank') > -1 ? '<div class="box bk"><h2>โอนเข้าบัญชี</h2><p>' + esc(p.bank.bank) + '</p><p class="no">' + esc(p.bank.no) + '</p><p>' + esc(p.bank.name) + '</p><button type="button" class="btn ghost sm" data-copy="' + esc(p.bank.no) + '">' + icon('copy', 20) + 'คัดลอกเลขบัญชี</button></div>' : '') +
       (w.length ? '' : '<button type="button" class="btn ghost" data-chat="สอบถามเลขบัญชี คำสั่งซื้อ ' + esc(o.id) + ' ">' + icon('chat') + 'สอบถามเลขบัญชี</button>') + '</div>' +
-      '<div class="box stack slipb"><h2>' + (o.slip ? 'ส่งสลิปใหม่' : 'โอนแล้วแนบสลิป') + '</h2><p>เลือกรูปสลิป ระบบส่งให้ร้านและไปหน้าถัดไปทันที</p><label class="btn wide up">' + icon('camera', 22) + '<span>เลือกรูปสลิป</span><input type="file" class="vh" id="slip" accept="image/png,image/jpeg,image/webp"></label><p class="err" role="alert"></p><p class="small muted">ร้านใช้สลิปนี้เพื่อตรวจเงินเข้าเท่านั้น</p></div></div><p style="margin-top:20px"><a class="link" href="#order-' + esc(o.id) + '">ดูคำสั่งซื้อ ชำระภายหลัง</a> &nbsp; <button type="button" class="link" data-chat="สอบถามการชำระเงิน ' + esc(o.id) + ' ">แชทกับร้าน</button></p></section>',
+      '<div class="box stack slipb"><h2>' + (o.slip ? 'ส่งสลิปใหม่' : 'โอนแล้วแนบสลิป') + '</h2><p>เลือกรูปสลิปเต็มใบที่เห็น QR บนสลิปชัด ระบบตรวจแล้วไปหน้าถัดไปทันที</p><label class="btn wide up">' + icon('camera', 22) + '<span>เลือกรูปสลิป</span><input type="file" class="vh" id="slip" accept="image/png,image/jpeg,image/webp"></label><p class="err" role="alert"></p><button type="button" class="btn ghost wide" id="tochat" hidden>' + icon('chat') + 'ส่งรูปนี้ให้ร้านตรวจทางแชท</button><p class="small muted">ร้านใช้สลิปนี้เพื่อตรวจเงินเข้าเท่านั้น</p></div></div><p style="margin-top:20px"><a class="link" href="#order-' + esc(o.id) + '">ดูคำสั่งซื้อ ชำระภายหลัง</a> &nbsp; <button type="button" class="link" data-chat="สอบถามการชำระเงิน ' + esc(o.id) + ' ">แชทกับร้าน</button></p></section>',
       after: function (root) {
-        var i = root.querySelector('#slip'), err = root.querySelector('.slipb .err'), t = root.querySelector('.slipb .up span');
+        var i = root.querySelector('#slip'), err = root.querySelector('.slipb .err'), t = root.querySelector('.slipb .up span'), ask = root.querySelector('#tochat'), last = null, save = root.querySelector('#qrsave');
+        if (save) qrCard(o, p.promptpay).then(function (c) { save.addEventListener('click', function () { Net.savedQr(o); keepQr(o, c); }); }, function () { save.hidden = true; });
+        // ระบบไม่รับสลิป ลูกค้าที่โอนจริงต้องไปต่อได้เสมอ กดครั้งเดียวรูปกับเลขคำสั่งซื้อถึงร้าน
+        ask.addEventListener('click', function () {
+          if (!last || ask.disabled) return; ask.disabled = true; var m = last;
+          Net.say({ text: 'โอนเงินแล้ว คำสั่งซื้อ ' + o.id + ' ยอด ' + baht(o.total) + ' บาท แต่ระบบไม่รับสลิป: ' + m.why, img: m.img, name: o.customer.name, phone: o.customer.phone }).then(function () { ask.hidden = true; last = null; if (root.isConnected) { err.textContent = 'ส่งรูปถึงร้านแล้ว ร้านจะตรวจและตอบกลับในแชท ไม่ต้องโอนซ้ำ'; window.ChatBox.open(); } }, function () { ask.disabled = false; err.textContent = 'ส่งทางแชทไม่สำเร็จ กรุณาลองอีกครั้ง' + (S.brand().phone ? ' หรือโทร ' + S.brand().phone : ''); });
+        });
         i.addEventListener('change', function () {
-          var file = i.files[0]; i.value = ''; if (!file) return; err.textContent = '';
+          var file = i.files[0]; i.value = ''; if (!file) return; err.textContent = ''; ask.hidden = true;
           U.openImage(file, function (im, bad) {
-            if (bad) { err.textContent = bad; return; } var img = U.shrink(im, 1400, 640000); i.disabled = true; t.textContent = 'กำลังส่งสลิป';
+            if (bad) { err.textContent = bad; return; } var img = U.shrink(im, 1400, 640000); i.disabled = true; t.textContent = 'กำลังตรวจสลิป';
             Net.slip(o, img).then(function () { if (root.isConnected) window.App.go('order-' + o.id); }, function (e) {
               i.disabled = false; t.textContent = 'เลือกรูปสลิป';
-              err.textContent = { gone: 'ไม่พบคำสั่งซื้อนี้ในระบบ กรุณาแจ้งร้านทางแชท', 'slip-many': 'ส่งสลิปครบ 3 ครั้งแล้ว กรุณาส่งรูปให้ร้านทางแชท', full: 'ตอนนี้แนบสลิปที่หน้านี้ไม่ได้ กรุณาส่งรูปให้ร้านทางแชท', 'slip-closed': 'ร้านยืนยันคำสั่งซื้อนี้แล้ว ไม่ต้องแนบสลิป', slow: 'ลองหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่' }[e.message] || 'ส่งสลิปไม่สำเร็จ กรุณาลองอีกครั้ง';
+              var d = e.data || {}, why = { 'slip-noqr': 'ไม่พบ QR ของสลิปในรูปนี้ เลือกรูปสลิปเต็มใบจากแอปธนาคารที่ไม่ถูกตัดหรือเบลอ', 'slip-used': 'สลิปใบนี้เคยใช้กับคำสั่งซื้ออื่นแล้ว', 'slip-old': 'สลิปนี้โอนก่อนเวลาที่จองไว้ สลิปโอน ' + (d.slipAt ? U.stamp(d.slipAt) : '') + ' แต่คำสั่งซื้อนี้จองเวลาไว้ ' + U.stamp(d.orderAt || o.at), 'slip-fake': 'ธนาคารไม่พบรายการโอนของสลิปนี้', 'slip-to': 'สลิปนี้โอนเข้าบัญชีอื่น ไม่ใช่บัญชีของร้าน', gone: 'ไม่พบคำสั่งซื้อนี้ในระบบ', 'slip-many': 'ส่งสลิปครบ 3 ครั้งแล้ว', full: 'ตอนนี้แนบสลิปที่หน้านี้ไม่ได้', slow: 'ลองหลายครั้งเกินไป รอสักครู่แล้วลองใหม่' }[e.message];
+              err.textContent = e.message === 'slip-closed' ? 'ร้านยืนยันคำสั่งซื้อนี้แล้ว ไม่ต้องแนบสลิป' : why ? why + ' ถ้าโอนให้คำสั่งซื้อนี้แล้วจริง กดส่งรูปให้ร้านตรวจได้' : 'ส่งสลิปไม่สำเร็จ กรุณาลองอีกครั้ง หรือกดส่งรูปให้ร้านตรวจ';
+              if (e.message !== 'slip-closed') { last = { why: why || 'ส่งไม่สำเร็จ', img: U.shrink(im, 1100, 640000) }; ask.hidden = false; ask.disabled = false; }
             });
           });
         });

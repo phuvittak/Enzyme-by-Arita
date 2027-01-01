@@ -11,10 +11,10 @@ const dir = mkdtempSync(join(tmpdir(), 'line-')), token = randomBytes(24).toStri
 process.env.SHOP_DB = dir; process.env.SHOP_SETUP = join(dir, 'setup.json');
 writeFileSync(process.env.SHOP_SETUP, JSON.stringify({ hash: createHash('sha256').update(token).digest('hex'), until: '2099-01-01' }));
 const api = Object.fromEntries(await Promise.all(['order', 'track', 'admin', 'line', 'slip', 'chat', 'tick'].map(async (n) => [n, (await import(`../api/${n}.js`)).default])));
-const db = await import('../server/db.js'), T = await import('../server/thai.js');
+const { slipPic } = await import('./slip-kit.js'), slipBuf = async (x) => sharp(Buffer.from((await slipPic(x)).split(',')[1], 'base64')).resize(1800, 2600).jpeg().toBuffer(), db = await import('../server/db.js'), T = await import('../server/thai.js');
 
 const ID = '2001234567', SECRET = randomBytes(16).toString('hex'), sent = [], calls = [], pushed = [], dead = new Set();
-let menus = 0, pushFail = null, slipImage = await sharp({ create: { width: 1800, height: 2600, channels: 3, background: '#88aacc' } }).jpeg().toBuffer(), auth = true;
+let menus = 0, pushFail = null, slipImage, auth = true;
 globalThis.fetch = async (url, o = {}) => {
   const u = new URL(url), p = u.pathname, ok = (x) => new Response(JSON.stringify(x), { status: 200 }); calls.push(`${o.method} ${u.host}${p}`);
   if (p === '/oauth2/v3/token') { const f = new URLSearchParams(o.body); return auth && f.get('client_id') === ID && f.get('client_secret') === SECRET ? ok({ access_token: 'T', expires_in: 899 }) : new Response('{}', { status: 400 }); }
@@ -51,7 +51,7 @@ const act = (...ops) => admin('do', { ops: ops.map(([fn, ...args]) => ({ fn, arg
 async function hook(events, secret = SECRET) { const body = JSON.stringify({ destination: 'x', events }), r = await api.line.fetch(new Request('http://shop.test/api/line', { method: 'POST', headers: { host: 'shop.test', 'x-line-signature': createHmac('sha256', secret).update(body).digest('base64') }, body })); return r.status; }
 let ev = 0; const event = (x, user = U) => ({ mode: 'active', timestamp: Date.now(), source: { type: 'user', userId: user }, replyToken: 'r' + ++ev, webhookEventId: 'e' + ev, deliveryContext: { isRedelivery: false }, ...x });
 async function got(x, user) { sent.length = 0; assert.equal(await hook([event(x, user)]), 200); return [...sent]; }
-const type = (text, user) => got({ type: 'message', message: { type: 'text', id: '1', text } }, user), tap = (data, user) => got({ type: 'postback', postback: { data } }, user), photo = (user) => got({ type: 'message', message: { type: 'image', id: '77', contentProvider: { type: 'line' } } }, user);
+const type = (text, user) => got({ type: 'message', message: { type: 'text', id: '1', text } }, user), tap = (data, user) => got({ type: 'postback', postback: { data } }, user), photo = async (user, x) => { slipImage = await slipBuf(x); return got({ type: 'message', message: { type: 'image', id: '77', contentProvider: { type: 'line' } } }, user); };
 const all = (x) => JSON.stringify(x), datas = (x) => [...all(x).matchAll(/"data":"([^"]+)"/g)].map((m) => m[1]), orders = async () => Object.values((await admin('load')).orders).flat();
 const ADDR = { name: 'สมชาย ใจดี', phone: '0812345678' };
 

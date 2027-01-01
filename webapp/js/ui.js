@@ -24,6 +24,11 @@ window.UI = (function () {
   }
   var MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   function date(iso) { var d = new Date(iso); return d.getDate() + ' ' + MON[d.getMonth()] + ' ' + (d.getFullYear() + 543); }
+  // เวลาไทยเสมอ ไม่ว่าเครื่องตั้งเขตเวลาไว้ที่ไหน stamp('2027-01-01T16:32:05.000Z') = ละเอียดถึงวินาที stamp('2027-01-01T23:32') = เวลาที่อ่านจากสลิป เป็นเวลาไทยอยู่แล้ว
+  function stamp(t) {
+    var z = /Z$/.test(t), d = z ? new Date(+new Date(t) + 252e5).toISOString() : String(t), day = +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1] + ' ' + (+d.slice(0, 4) + 543);
+    return d.length < 16 ? day : day + ' เวลา ' + d.slice(11, z ? 19 : 16) + ' น.';
+  }
   function dateTime(iso) { var d = new Date(iso), n = function (x) { return ('0' + x).slice(-2); }; return date(iso) + ' ' + n(d.getHours()) + ':' + n(d.getMinutes()); }
 
   var P = {
@@ -46,6 +51,7 @@ window.UI = (function () {
     eye: '<path d="M2.500 12C5 7.500 8.300 5.500 12 5.500s7 2 9.500 6.500c-2.500 4.500-5.800 6.500-9.500 6.500S5 16.500 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',
     todo: '<circle cx="12" cy="12" r="8.500"/>', okay: '<circle cx="12" cy="12" r="8.500"/><path d="m8 12.300 2.800 2.800L16 9.500"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.4-4.300 3.300-6.500 7.500-6.500s7.100 2.200 7.500 6.500"/>', grid: '<path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/>',
+    down: '<path d="M12 4v11m0 0 4.500-4.500M12 15l-4.500-4.500M4.500 19.500h15"/>',
     camera: '<path d="M4 8h4l1.500-2.500h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.300"/>', back: '<path d="M10 6 4 12l6 6M4 12h16"/>', store: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6"/>'
   };
   function icon(n, size) { return '<svg class="i" width="' + (size || 22) + '" height="' + (size || 22) + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (P[n] || '') + '</svg>'; }
@@ -147,5 +153,5 @@ window.UI = (function () {
   function shrink(im, max, limit) {
     var out, n = 0; do { var c = toCanvas(im, max), g = c.getContext('2d'); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', .82); max = Math.round(max * .8); } while (out.length > limit && ++n < 8); return out;
   }
-  return { shrink: shrink, esc: esc, th: th, hold: hold, ASK: ASK, baht: baht, price: price, date: date, dateTime: dateTime, icon: icon, mark: mark, toast: toast, hush: hush, dialog: dialog, closeAll: closeAll, confirm: confirm, sure: sure, copyText: copyText, openImage: openImage, photo: photo, MON: MON };
+  return { shrink: shrink, esc: esc, th: th, hold: hold, ASK: ASK, baht: baht, price: price, date: date, dateTime: dateTime, stamp: stamp, icon: icon, mark: mark, toast: toast, hush: hush, dialog: dialog, closeAll: closeAll, confirm: confirm, sure: sure, copyText: copyText, openImage: openImage, photo: photo, MON: MON };
 })();

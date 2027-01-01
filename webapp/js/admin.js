@@ -248,16 +248,18 @@ window.Admin = (function () {
   function products() {
     var all = S.products(true), st = stock(), low = {}; st.low.forEach(function (l) { low[l.p.id] = 1; }); low = Object.keys(low).length;
     var c0 = counts(), name = c0 ? 'คลัง / สต็อก' : 'สินค้า'; return { title: name, html: headline(name, c0 ? 'จำนวนคงเหลือ ต้นทุน และราคาของสินค้าทุกชิ้น' : 'ราคา ต้นทุน ภาพ และรายละเอียดของสินค้าทุกชิ้น') + '<div class="tl sp0">' + btn('csv', 'ดาวน์โหลดเป็น Excel', 'copy', 'ghost') + btn('costs', 'ใส่ต้นทุน', 'list', 'ghost') + btn('add', 'เพิ่มสินค้า', 'plus') + '</div>' + (low ? '<p class="note warn">มีสินค้าใกล้หมด <b>' + low + '</b> รายการ ควรเติมสต็อก</p>' : '') +
-      '<section class="pn"><div class="flt"><div><label class="vh" for="pq">ค้นหาสินค้า</label><input type="search" id="pq" placeholder="ค้นหาสินค้า" value="' + esc(pf.q) + '" autocomplete="off"></div><div><label class="vh" for="pc">หมวด</label><select id="pc"><option value="">ทุกหมวด</option>' + window.CATS.map(function (c) { return '<option value="' + c.id + '"' + (pf.c === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div></div><div id="pl"></div></section>',
+      '<section class="pn"><div class="flt"><div><label class="vh" for="pq">ค้นหาสินค้า</label><input type="search" id="pq" placeholder="ค้นหาสินค้า" value="' + esc(pf.q) + '" autocomplete="off"></div><div><label class="vh" for="pc">หมวด</label><select id="pc"><option value="">ทุกหมวด</option>' + window.CATS.map(function (c) { return '<option value="' + c.id + '"' + (pf.c === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></div></div>' + (S.hasTiers() ? '<p class="hint">ต้นทุนคือราคาส่งช่อง -5% ในตารางของร้านต้นทาง แก้เองได้ทุกแบบ และเห็นเฉพาะหลังบ้าน</p>' : '') + '<div id="pl"></div></section>',
       after: function (root) {
         var q = root.querySelector('#pq'), c = root.querySelector('#pc'), out = root.querySelector('#pl');
         function range(l) { var a = Math.min.apply(null, l), b = Math.max.apply(null, l); return l.length ? bt(a) + (b > a ? '–' + baht(b) : '') : '–'; }
+        // สินค้าที่มีหลายแบบแสดงทีละบรรทัด ต้นทุนกับราคาขายจึงเทียบกันได้ตรงแบบ
+        function lines(p, k) { var v = p.variants, has = v.filter(function (x) { return x[k] != null && x[k] !== ''; }); if (v.length < 2 || v.length > 6 || !has.length) return range(has.map(function (x) { return +x[k]; })); return v.map(function (x) { return '<span class="pvl"><small>' + esc(label(x)) + '</small> ' + (x[k] == null || x[k] === '' ? '–' : bt(+x[k])) + '</span>'; }).join(''); }
         function draw() {
           pf.q = q.value; pf.c = c.value; var t = q.value.trim().toLowerCase();
           var l = shownFirst().filter(function (p) { return (!c.value || p.cat === c.value) && (!t || (p.name + ' ' + (p.kw || '')).toLowerCase().indexOf(t) > -1); });
           out.innerHTML = grid(['#', 'สินค้า', 'หมวด'].concat(c0 ? '>คงเหลือ' : [], '>ต้นทุน', '>ราคาขาย', 'จัดการ'), l.map(function (p, i) {
             var x = stateOf(p), n = p.variants.reduce(function (a, v) { var s = S.stockOf(v); return s === Infinity ? a : (a || 0) + s; }, null), id = esc(p.id), few = p.variants.some(function (v) { return S.stockOf(v) <= 3; });
-            return '<tr' + (p.hidden ? ' class="off"' : '') + '><td class="mono">' + (i + 1) + '</td><td><span class="pc">' + Shop.thumb(p) + '<span><button type="button" class="pname" data-act="edit" data-id="' + id + '">' + esc(p.name) + '</button><small>' + p.variants.length + ' แบบ' + (!p.img ? ' · รอภาพ' : '') + (x[1] !== 'done' ? ' · ' + x[0] : '') + '</small></span></span></td><td>' + esc(Shop.CAT[p.cat].name) + '</td>' + (c0 ? '<td class="r" data-l="คงเหลือ"><b class="stq' + (few ? ' few' : '') + '">' + (n == null ? '–' : n) + '</b>' + (n == null ? '<small>ยังไม่นับ</small>' : '') + '</td>' : '') + '<td class="r mono" data-l="ต้นทุน">' + range(p.variants.filter(function (v) { return v.cost != null && v.cost !== ''; }).map(function (v) { return +v.cost; })) + '</td><td class="r mono" data-l="ราคาขาย">' + range(S.priced(p).map(function (v) { return v.price; })) + '</td><td><div class="acts flow">' + act2('edit', 'แก้ไข', id, 'ghost') + act2('hide', p.hidden ? 'แสดง' : 'ซ่อน', id, 'ghost') + (c0 ? act2('fill', '+สต็อก', id) : '') + (p.added ? act2('del', 'ลบ', id, 'danger') : '') + '</div></td></tr>';
+            return '<tr' + (p.hidden ? ' class="off"' : '') + '><td class="mono">' + (i + 1) + '</td><td><span class="pc">' + Shop.thumb(p) + '<span><button type="button" class="pname" data-act="edit" data-id="' + id + '">' + esc(p.name) + '</button><small>' + p.variants.length + ' แบบ' + (!p.img ? ' · รอภาพ' : '') + (x[1] !== 'done' ? ' · ' + x[0] : '') + '</small></span></span></td><td>' + esc(Shop.CAT[p.cat].name) + '</td>' + (c0 ? '<td class="r" data-l="คงเหลือ"><b class="stq' + (few ? ' few' : '') + '">' + (n == null ? '–' : n) + '</b>' + (n == null ? '<small>ยังไม่นับ</small>' : '') + '</td>' : '') + '<td class="r mono" data-l="ต้นทุน">' + lines(p, 'cost') + '</td><td class="r mono" data-l="ราคาขาย">' + lines(p, 'price') + '</td><td><div class="acts flow">' + act2('edit', 'แก้ไข', id, 'ghost') + act2('hide', p.hidden ? 'แสดง' : 'ซ่อน', id, 'ghost') + (c0 ? act2('fill', '+สต็อก', id) : '') + (p.added ? act2('del', 'ลบ', id, 'danger') : '') + '</div></td></tr>';
           }), 'ไม่พบสินค้านี้', 'cards'); U.hold(out);
         }
         q.addEventListener('input', draw); c.addEventListener('change', draw); draw();
@@ -281,7 +283,7 @@ window.Admin = (function () {
   }
   // ใส่ต้นทุนหลายแบบพร้อมกัน ข้อความในช่องแก้เองได้ หรือวางทับด้วยไฟล์ต้นทุนที่เตรียมไว้
   function costDialog() {
-    U.dialog({ key: 'costs', title: 'ใส่ต้นทุน', cls: 'wide', body: '<p>' + (Net.on ? 'ต้นทุนเห็นเฉพาะหลังบ้าน ลูกค้าไม่เห็น' : 'ต้นทุนเก็บในเครื่องนี้เท่านั้น ลูกค้าไม่เห็น') + '</p><div class="pct"><label for="cst-p">ราคาที่ร้านสั่งซื้อ ต่ำกว่าราคาขาย</label><span class="unit"><input type="number" id="cst-p" min="0" max="99" step="any" inputmode="decimal"><i>%</i></span>' + btn('fill', 'คิดให้ทุกแบบ', '', 'ghost') + '</div><p class="hint">หรือแก้ตัวเลขท้ายบรรทัดเอง หรือวางข้อความจากไฟล์ต้นทุนแทนทั้งหมด</p><div class="f" style="margin-top:14px"><label for="cst">สินค้าและต้นทุน (บรรทัดละแบบ)</label><textarea id="cst" rows="14" spellcheck="false">' + esc(S.costText()) + '</textarea><p class="hint" id="cst-n" role="status"></p><p class="err" id="e-cst" role="alert"></p></div>',
+    U.dialog({ key: 'costs', title: 'ใส่ต้นทุน', cls: 'wide', body: '<p>' + (Net.on ? 'ต้นทุนเห็นเฉพาะหลังบ้าน ลูกค้าไม่เห็น' : 'ต้นทุนเก็บในเครื่องนี้เท่านั้น ลูกค้าไม่เห็น') + '</p><div class="pct"><label for="cst-p">ราคาที่ร้านสั่งซื้อ ต่ำกว่าราคาขาย</label><span class="unit"><input type="number" id="cst-p" min="0" max="99" step="any" inputmode="decimal"><i>%</i></span>' + btn('fill', 'คิดให้ทุกแบบ', '', 'ghost') + '</div><p class="hint">หรือแก้ตัวเลขท้ายบรรทัดเอง หรือวางข้อความจากไฟล์ต้นทุนแทนทั้งหมด' + (S.hasTiers() ? ' บรรทัดที่ลบตัวเลขออกจะกลับไปใช้ราคาส่งในตาราง' : '') + '</p><div class="f" style="margin-top:14px"><label for="cst">สินค้าและต้นทุน (บรรทัดละแบบ)</label><textarea id="cst" rows="14" spellcheck="false">' + esc(S.costText()) + '</textarea><p class="hint" id="cst-n" role="status"></p><p class="err" id="e-cst" role="alert"></p></div>',
       foot: '<button type="button" class="btn ghost" data-x>ยกเลิก</button><button type="button" class="btn" data-act="go">บันทึก</button>',
       init: function (d, close) {
         var t = d.querySelector('#cst'), got;
@@ -293,7 +295,7 @@ window.Admin = (function () {
         read(); t.addEventListener('input', read); var pct = d.querySelector('#cst-p');
         function fill() { var n = parseFloat(pct.value); if (!(n >= 0 && n < 100)) { pct.focus(); return; } t.value = S.costText(function (v) { return v.price == null ? '' : Math.round(v.price * (100 - n) / 100); }); read(); }
         pct.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); fill(); } });
-        wire(d, { fill: fill, go: function () { var ok = S.saveCosts(got.costs); saved(ok); if (ok) close(); } });
+        wire(d, { fill: fill, go: function () { var ok = S.saveCosts(S.ownCosts(got.costs)); saved(ok); if (ok) close(); } });
       }, onClose: again });
   }
   function varRow(v, i) {
@@ -339,7 +341,7 @@ window.Admin = (function () {
             var each = {}; p.variants.forEach(function (v) { each[id + '/' + v.id] = null; }); vars.forEach(function (o, i) { each[id + '/' + o.id] = costs[i]; });
             // แก้เฉพาะต้นทุนไม่ต้องบันทึกสินค้า ไม่อย่างนั้นราคาใหม่ในไฟล์สินค้าจะไม่ขึ้นในเครื่องนี้
             var was = { name: p.name, type: p.type, cat: p.cat, h: +p.h || 70, variants: p.variants.map(function (v) { var o = Object.assign({}, v); delete o.cost; return o; }), how: p.how || [], warn: p.warn || [], hidden: !!p.hidden };
-            var ok = (JSON.stringify(was) === JSON.stringify(patch) || S.saveProduct(id, patch)) && S.saveCosts(each); saved(ok); if (ok) close();
+            var ok = (JSON.stringify(was) === JSON.stringify(patch) || S.saveProduct(id, patch)) && S.saveCosts(S.ownCosts(each)); saved(ok); if (ok) close();
           }
         });
       }, onClose: again });

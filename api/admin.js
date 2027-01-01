@@ -6,6 +6,7 @@ import { fileOf, months, open, plain, publicShop } from '../server/logic.js';
 import { account, canSetup, change, cookie, everyoneOut, inside, login, noCookie, notes, ownerName, removeStaff, rename, saveStaff, setup, showStaff } from '../server/auth.js';
 import * as Line from '../server/line-setup.js';
 import { dropBox, saveBox, state } from '../server/mail.js';
+import { tiers } from '../server/costs.js';
 import { changedAt, seen } from '../server/online.js';
 import { forget, ipOf, json, limit, post, purge, Stop } from '../server/web.js';
 
@@ -16,7 +17,7 @@ const NEED = { saveBrand: ['settings'], saveProduct: ['products'], resetProduct:
 const may = (me, ...list) => me.owner || list.some((c) => me.can.includes(c));
 // ตัดส่วนที่คนนี้ไม่มีสิทธิ์เห็นออกก่อนส่ง ต้นทุนเห็นเฉพาะคนที่ดูแลรอบสั่งซื้อและบัญชี
 function only(me, out) {
-  if (me.owner) return out; const buy = may(me, 'buy');
+  const buy = may(me, 'buy'); if (buy && out.shop) out.shop = { ...out.shop, tiers: tiers() }; if (me.owner) return out;
   if (out.orders && !may(me, 'orders', 'buy', 'customers')) out.orders = {};
   if (!buy) {
     for (const f of Object.keys(out.orders || {})) out.orders[f] = out.orders[f].map((o) => ({ ...o, items: o.items.map(({ cost, ...i }) => i) }));

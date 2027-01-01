@@ -11,7 +11,7 @@ window.Store = (function () {
   'use strict';
   var NS = 'ezshop1.', mem = {}, persistent = true, ONLINE = window.ONLINE || null, shared = null;
   // ข้อมูลของร้าน ส่วนคีย์อื่น (ตะกร้า ที่อยู่ที่กรอกค้าง คำสั่งซื้อของลูกค้าเอง) เก็บในเครื่องของแต่ละคนเสมอ
-  var OWN = { brand: 1, products: 1, costs: 1, orders: 1, asked: 1, askDone: 1, faq: 1, before: 1, dataVersion: 1, chat: 1, members: 1, book: 1, replies: 1 };
+  var OWN = { brand: 1, products: 1, costs: 1, orders: 1, asked: 1, askDone: 1, faq: 1, before: 1, dataVersion: 1, chat: 1, members: 1, book: 1, replies: 1, tiers: 1 };
 
   function get(key, fallback) {
     if (ONLINE && OWN[key]) return shared && shared[key] !== undefined ? shared[key] : fallback;
@@ -62,7 +62,14 @@ window.Store = (function () {
     return all ? list : list.filter(function (p) { return !p.hidden; });
   }
   // ต้นทุนเก็บแยกเป็น { 'รหัสสินค้า/รหัสแบบ': บาท } การใส่ต้นทุนจึงไม่ทับราคาในไฟล์สินค้า และไม่ติดไปกับไฟล์เผยแพร่
-  function putCost(p) { var c = get('costs', {}); p.variants = p.variants.map(function (v) { var n = c[p.id + '/' + v.id]; return n == null ? v : Object.assign({}, v, { cost: n }); }); }
+  // tiers คือราคาส่ง 3 ช่องจากตารางของร้านต้นทาง เซิร์ฟเวอร์ส่งให้เฉพาะหลังบ้าน (server/costs.js) ต้นทุนที่ร้านใส่เองมาก่อนเสมอ
+  var STEPS = [{ from: 5, off: 5 }, { from: 20, off: 10 }, { from: 50, off: 15 }];
+  function putCost(p) { p.variants = p.variants.map(function (v) { var n = costAt(p.id + '/' + v.id, 0); return n == null ? v : Object.assign({}, v, { cost: n }); }); }
+  function costAt(k, step) { var n = get('costs', {})[k], t = get('tiers', {})[k]; return t && (n == null || n === t[0]) ? t[step] : n == null ? null : n; }
+  function stepOf(qty) { return qty >= STEPS[2].from ? 2 : qty >= STEPS[1].from ? 1 : 0; }
+  function hasTiers() { return Object.keys(get('tiers', {})).length > 0; }
+  // ช่องที่ยังตรงกับตารางไม่ต้องเก็บเป็นต้นทุนที่ใส่เอง รอบสั่งซื้อจึงยังเลือกช่องตามจำนวนได้
+  function ownCosts(patch) { var t = get('tiers', {}), o = {}; Object.keys(patch).forEach(function (k) { o[k] = t[k] && patch[k] === t[k][0] ? null : patch[k]; }); return o; }
   function saveCosts(patch) { var c = copy(get('costs', {})); Object.keys(patch).forEach(function (k) { if (patch[k] == null) delete c[k]; else c[k] = patch[k]; }); return set('costs', c); }
   // ทุกแบบของสินค้าที่แสดงอยู่ บรรทัดละแบบ แก้ตัวเลขท้ายบรรทัดหรือวางทับด้วยข้อความรูปแบบเดียวกันได้
   // costOf ใช้คิดต้นทุนให้ใหม่จากราคาขาย ไม่ส่งมาคือใช้ต้นทุนที่บันทึกไว้
@@ -341,7 +348,7 @@ window.Store = (function () {
     keepNew: owner('keepNew', keepNew), clearAsked: owner('clearAsked', clearAsked), setAskDone: owner('setAskDone', setAskDone),
     get: get, set: set, drop: drop, copy: copy, isPersistent: function () { return persistent; }, carry: function () { return copy(mem); }, adopt: function (m) { if (m.dataVersion !== window.DATA_VERSION) drop('dataVersion'); Object.keys(m).forEach(function (k) { set(k, m[k]); }); migrate(); },
     brand: brand, saveBrand: owner('saveBrand', saveBrand),
-    products: products, product: product, variant: variant, saveProduct: owner('saveProduct', saveProduct), resetProduct: owner('resetProduct', resetProduct), saveCosts: owner('saveCosts', saveCosts), costText: costText, undoMigrate: owner('undoMigrate', undoMigrate), readCosts: readCosts, edited: edited, priced: priced, minPrice: minPrice, stockOf: stockOf, canBuy: canBuy,
+    products: products, product: product, variant: variant, saveProduct: owner('saveProduct', saveProduct), resetProduct: owner('resetProduct', resetProduct), saveCosts: owner('saveCosts', saveCosts), costText: costText, costAt: costAt, stepOf: stepOf, STEPS: STEPS, hasTiers: hasTiers, ownCosts: ownCosts, undoMigrate: owner('undoMigrate', undoMigrate), readCosts: readCosts, edited: edited, priced: priced, minPrice: minPrice, stockOf: stockOf, canBuy: canBuy,
     cart: cart, setQty: setQty, addToCart: addToCart, cartCount: cartCount, cartSum: cartSum, shipFee: shipFee, payOptions: payOptions, PAY: PAY,
     STATUS: STATUS, statusLabel: statusLabel, orderLabel: orderLabel, checking: checking, orders: orders, order: order, placeOrder: placeOrder, updateOrder: owner('updateOrder', updateOrder), removeOrders: owner('removeOrders', removeOrders), addressText: addressText, orderText: orderText, readOrderText: readOrderText, importOrder: owner('importOrder', importOrder), newId: newId, lineOf: lineOf, saveOrders: saveOrders,
     logAsk: logAsk, publishText: publishText, exportAll: exportAll, importAll: owner('importAll', importAll), wipe: wipe

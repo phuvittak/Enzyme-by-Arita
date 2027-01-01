@@ -170,6 +170,19 @@ test('รอบสั่งซื้อและบัญชี: หนึ่ง
   const b = (await act(['saveEntry', { id: 'cccccccccccc', day: '2027-01-01', dir: 'out', cat: 'กล่อง', amount: 120, note: '' }], ['saveSource', { id: 'dddddddddddd', name: 'ต้นทางลับ', contact: '', note: '' }])).book; assert.equal(b.ledger[0].amount, 120); assert.equal(b.sources.length, 1);
   assert.ok(!/641973|ต้นทางลับ/.test((await pub()).text)); assert.equal((await act(['removeRound', 'aaaaaaaaaaaa'])).book.rounds.length, 0); assert.equal((await act(['saveRound', round('bbbbbbbbbbbb')])).book.rounds.length, 1);
 });
+test('ราคาส่งจากค่า COSTS: เห็นเฉพาะคนที่มีสิทธิ์ ไม่ถูกบันทึกและไม่ออกทางอื่น', async () => {
+  const owner = jar, secret = /73190[123]|tiers/; process.env.COSTS = JSON.stringify({ 'chimi-ok/1': [731901, 731902, 731903], 'bad key': [1, 2, 3], 'k5-2/20': [1] });
+  const l = await admin('load'); assert.deepEqual(l.shop.tiers, { 'chimi-ok/1': [731901, 731902, 731903] });
+  const r = await act(['saveCosts', { 'k5-capsule/60': 5 }]); assert.deepEqual(r.shop.tiers, l.shop.tiers); assert.ok(!secret.test(JSON.stringify(await db.read('shop')))); await act(['saveCosts', { 'k5-capsule/60': null }]);
+  const f = form({ items: [{ pid: 'chimi-ok', vid: '1', qty: 2 }] }), who = { who: false }; jar = '';
+  for (const x of [await pub(), await call('order', f, who), await call('track', { list: [{ id: f.id, phone: '0800000001' }] }, who), await admin('load'), await admin('state')]) assert.ok(!secret.test(JSON.stringify(x)));
+  jar = owner; const s = { name: 'ก้อย', user: 'koi01', password: 'st-' + PASS }; let id;
+  for (const [can, see] of [[['products', 'orders', 'settings'], false], [['buy'], true]]) {
+    jar = owner; id = (await admin('staffSave', { ...s, id, can })).staff.find((x) => x.user === 'koi01').id;
+    jar = ''; assert.equal((await call('admin', { op: 'login', name: 'koi01', password: s.password })).status, 200); assert.equal(secret.test(JSON.stringify(await admin('load'))), see);
+  }
+  jar = owner; await admin('staffRemove', { id }); await act(['removeOrders', [f.id]]); delete process.env.COSTS;
+});
 test('ทีมงาน: เห็นและทำได้เท่าที่ให้สิทธิ์ ลบแล้วเข้าไม่ได้', async () => {
   const shop = jar, s = { name: 'แพร', user: 'Prae01', password: 'st-' + PASS, can: ['orders'] };
   for (const [k, v] of [['user', 'admin'], ['password', 'สั้น'], ['can', []], ['name', '']]) assert.equal((await admin('staffSave', { ...s, [k]: v })).status, 400, k);

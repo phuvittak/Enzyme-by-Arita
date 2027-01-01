@@ -17,9 +17,17 @@ window.Office = (function () {
     return S.orders().filter(function (o) { return !used[o.id] && /^(new|paid|packing)$/.test(o.status) && !S.checking(o); });
   }
   function on(o) { return o.id in pick ? pick[o.id] : o.status !== 'new' || o.pay === 'cod'; }
+  // ราคาส่งขึ้นกับจำนวนที่สั่งรวมกันในรอบ ร้านเลือกช่องเองได้หากต้นทางคิดอีกแบบ
+  var step = '';
   function total(list) {
     var m = {}, out = []; list.forEach(function (o) { o.items.forEach(function (i) { var k = key(i), x = m[k]; if (!x) out.push(x = m[k] = { pid: i.pid, vid: i.vid, name: i.name, label: i.label, qty: 0, n: 0, cost: costNow(i) }); x.qty += i.qty; x.n++; }); });
+    var at0 = stepNow(out); out.forEach(function (i) { var c = S.costAt(key(i), at0); if (c != null) i.cost = +c; });
     var at = {}; S.products(true).forEach(function (p, n) { at[p.id] = n; }); return out.sort(function (a, b) { return (at[a.pid] - at[b.pid]) || (a.vid < b.vid ? -1 : 1); });
+  }
+  function stepNow(items) { return step === '' ? S.stepOf(pieces(items)) : +step; }
+  function stepPick(items) {
+    if (!S.hasTiers()) return ''; var n = pieces(items), name = function (s) { return 'ราคาส่ง -' + s.off + '% (' + s.from + ' ชิ้นขึ้นไป)'; };
+    return '<div class="f stp"><label for="b-step">ช่องราคาส่งที่ใช้คิดต้นทุน</label><select id="b-step"><option value="">ตามจำนวนรวมในรอบ: -' + S.STEPS[S.stepOf(n)].off + '%</option>' + S.STEPS.map(function (s, k) { return '<option value="' + k + '"' + (step === String(k) ? ' selected' : '') + '>' + name(s) + '</option>'; }).join('') + '</select>' + (n < S.STEPS[0].from ? '<span class="hint">รอบนี้มี ' + n + ' ชิ้น ราคาส่งเริ่มที่ ' + S.STEPS[0].from + ' ชิ้น ต้นทุนจริงอาจสูงกว่านี้</span>' : '') + '</div>';
   }
   function costNow(i) { var v = S.variant(S.product(i.pid), i.vid); return v && v.cost != null && v.cost !== '' ? +v.cost : i.cost == null ? null : i.cost; }
   function pieces(items) { return items.reduce(function (n, i) { return n + i.qty; }, 0); }
@@ -38,9 +46,9 @@ window.Office = (function () {
         function chosen() { return w.filter(on); }
         function draw() {
           var l = chosen(), it = total(l), ok = it.every(function (i) { return i.cost != null; });
-          root.querySelector('#sumbox').innerHTML = '<h2>ต้องสั่งจากร้านต้นทาง</h2>' + (it.length ? '<p>' + l.length + ' คำสั่งซื้อ รวม <b>' + pieces(it) + ' ชิ้น</b>' + (ok ? ' ต้นทุนประมาณ <b>' + baht(it.reduce(function (n, i) { return n + i.cost * i.qty; }, 0)) + ' บาท</b>' : '') + '</p>' + table(['สินค้า', '>จำนวน', '>กี่คำสั่งซื้อ', '>ต้นทุนต่อชิ้น', '>รวม'], sumRows(it)) + '<div class="chips cw" style="margin-top:16px">' + K.btn('close', 'บันทึกว่าสั่งรอบนี้แล้ว', 'check') + K.btn('list', 'คัดลอกรายการรวม', 'copy', 'ghost') + K.btn('pack', 'คัดลอกแยกตามลูกค้า', 'copy', 'ghost') + '</div><p class="hint">รายการรวมใช้สั่งให้ส่งมาที่ร้านทีเดียว ส่วนแบบแยกตามลูกค้ามีชื่อและที่อยู่ ใช้ตอนแพ็กของหรือให้ต้นทางส่งถึงลูกค้า</p>' : '<p class="muted">' + (w.length ? 'ยังไม่ได้เลือกคำสั่งซื้อ' : 'ยังไม่มีคำสั่งซื้อที่รอสั่ง') + '</p>');
+          root.querySelector('#sumbox').innerHTML = '<h2>ต้องสั่งจากร้านต้นทาง</h2>' + (it.length ? '<p>' + l.length + ' คำสั่งซื้อ รวม <b>' + pieces(it) + ' ชิ้น</b>' + (ok ? ' ต้นทุนประมาณ <b>' + baht(it.reduce(function (n, i) { return n + i.cost * i.qty; }, 0)) + ' บาท</b>' : '') + '</p>' + table(['สินค้า', '>จำนวน', '>กี่คำสั่งซื้อ', '>ต้นทุนต่อชิ้น', '>รวม'], sumRows(it)) + stepPick(it) + '<div class="chips cw" style="margin-top:16px">' + K.btn('close', 'บันทึกว่าสั่งรอบนี้แล้ว', 'check') + K.btn('list', 'คัดลอกรายการรวม', 'copy', 'ghost') + K.btn('pack', 'คัดลอกแยกตามลูกค้า', 'copy', 'ghost') + '</div><p class="hint">รายการรวมใช้สั่งให้ส่งมาที่ร้านทีเดียว ส่วนแบบแยกตามลูกค้ามีชื่อและที่อยู่ ใช้ตอนแพ็กของหรือให้ต้นทางส่งถึงลูกค้า</p>' : '<p class="muted">' + (w.length ? 'ยังไม่ได้เลือกคำสั่งซื้อ' : 'ยังไม่มีคำสั่งซื้อที่รอสั่ง') + '</p>');
         }
-        draw(); root.addEventListener('change', function (e) { var id = e.target.dataset.o; if (!id) return; pick[id] = e.target.checked; draw(); });
+        draw(); root.addEventListener('change', function (e) { if (e.target.id === 'b-step') { step = e.target.value; draw(); root.querySelector('#b-step').focus(); return; } var id = e.target.dataset.o; if (!id) return; pick[id] = e.target.checked; draw(); });
         K.wire(root, { list: function () { U.copyText(listText(total(chosen())), 'คัดลอกแล้ว นำไปส่งให้ร้านต้นทางได้'); }, pack: function () { U.copyText(packText(chosen()), 'คัดลอกแล้ว'); }, close: function () { roundDialog(null, chosen()); }, open: function (b) { roundDialog(b.dataset.id); }, src: function (b) { sourceDialog(b.dataset.id); } });
         root.addEventListener('submit', function (e) { e.preventDefault(); if (addSource(root)) { K.again(); if (!Net.on) toast('บันทึกแล้ว'); } });
       } };
@@ -62,7 +70,7 @@ window.Office = (function () {
         function tot() { read(); var c = S.roundCost(r); q('#r-tot').textContent = c == null ? 'ใส่ต้นทุนให้ครบ หรือใส่ยอดที่จ่ายจริง' : 'จ่ายร้านต้นทาง ' + baht(c) + ' บาท'; } tot(); d.addEventListener('input', tot);
         K.wire(d, { list: function () { U.copyText(listText(r.items)); }, pack: function () { U.copyText(packText(act)); },
           sent: function () { left.forEach(function (o) { S.updateOrder(o.id, { status: 'shipped' }); }); read(); r.status = 'done'; S.saveRound(r); close(); K.again(); },
-          save: function () { read(); if (!S.saveRound(r)) return U.toast('<span>มีคำสั่งซื้อที่อยู่ในรอบอื่นแล้ว กรุณาโหลดหน้าใหม่</span>'); if (!id) { list.forEach(function (o) { if (o.status === 'paid') S.updateOrder(o.id, { status: 'packing' }); }); pick = {}; } close(); K.again(); if (!Net.on) toast('บันทึกแล้ว'); },
+          save: function () { read(); if (!S.saveRound(r)) return U.toast('<span>มีคำสั่งซื้อที่อยู่ในรอบอื่นแล้ว กรุณาโหลดหน้าใหม่</span>'); if (!id) { list.forEach(function (o) { if (o.status === 'paid') S.updateOrder(o.id, { status: 'packing' }); }); pick = {}; step = ''; } close(); K.again(); if (!Net.on) toast('บันทึกแล้ว'); },
           del: function () { U.confirm({ title: 'ลบรอบนี้', text: 'คำสั่งซื้อในรอบนี้จะกลับไปอยู่ในรายการรอสั่ง', yes: 'ลบรอบ', danger: true }).then(function (y) { if (y) { S.removeRound(r.id); close(); K.again(); } }); } });
       } });
   }

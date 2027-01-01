@@ -45,13 +45,13 @@ window.ChatBox = (function () {
   }
   function close(back) { if (!box || !box.classList.contains('open')) return; box.classList.remove('open'); box.querySelector('.cb-p').hidden = true; var f = box.querySelector('.cb-f'); f.setAttribute('aria-expanded', 'false'); if (stop) { stop(); stop = null; } if (back) (opener && opener.isConnected && opener !== document.body ? opener : f).focus({ preventScroll: true }); }
   // ปุ่ม LINE ขึ้นเมื่อร้านมีไอดี หน้าตัวอย่างวางไว้ให้เห็นตำแหน่ง
-  function line() { var u = Shop.lineUrl(S.brand()), t = icon('chat', 24) + 'LINE'; return u ? '<a class="ln-f" href="' + esc(u) + '" target="_blank" rel="noopener">' + t + '</a>' : Net.on ? '' : '<button type="button" class="ln-f">' + t + '</button>'; }
+  function line() { var u = Shop.lineUrl(S.brand()), t = icon('chat', 24) + '<span>LINE</span>'; return u ? '<a class="ln-f" href="' + esc(u) + '" target="_blank" rel="noopener">' + t + '</a>' : Net.on ? '' : '<button type="button" class="ln-f">' + t + '</button>'; }
   function reset() { if (box) { close(); box.remove(); box = null; } pic = ''; mount(); }
   function mount() {
     if (box) return; var b = S.brand();
     box = document.createElement('div'); box.className = 'cb';
     box.innerHTML = '<section class="cb-p" id="cb-p" aria-label="แชทกับร้าน" hidden><header><h2>แชทกับ ' + esc(b.name) + '</h2><button type="button" class="ib" data-cbx aria-label="ปิดแชท">' + icon('x', 24) + '</button></header><ul class="cb-log" aria-live="polite" tabindex="0" aria-label="ข้อความ"></ul><details class="cb-who"><summary>ฝากชื่อและเบอร์ให้ร้านโทรกลับ</summary><div><input type="text" id="cb-nm" maxlength="60" autocomplete="name" placeholder="ชื่อ" aria-label="ชื่อ"><input type="tel" id="cb-ph" maxlength="16" autocomplete="tel" inputmode="tel" placeholder="เบอร์โทรศัพท์" aria-label="เบอร์โทรศัพท์"></div></details><p class="cb-err" role="alert"></p><div class="cb-pic" hidden></div><form><label class="ib cam" title="แนบรูป"><input type="file" accept="image/png,image/jpeg,image/webp" class="vh" aria-label="แนบรูป">' + icon('camera', 27) + '</label><textarea rows="1" maxlength="1000" placeholder="พิมพ์ข้อความ" aria-label="ข้อความถึงร้าน"></textarea><button class="go">ส่ง</button></form></section>' +
-      '<button type="button" class="cb-f" aria-expanded="false" aria-controls="cb-p">' + icon('chat', 24) + 'แชทกับร้าน</button>' + line();
+      '<button type="button" class="cb-f" aria-expanded="false" aria-controls="cb-p">' + icon('chat', 24) + '<span>แชทกับร้าน</span></button>' + line();
     document.body.appendChild(box); var t = box.querySelector('textarea');
     box.addEventListener('click', function (e) {
       if (e.target.closest('.cb-f')) { if (box.classList.contains('open')) close(true); else open(); }
@@ -66,6 +66,10 @@ window.ChatBox = (function () {
     box.querySelector('input[type=file]').addEventListener('change', function () { var i = this; U.openImage(i.files[0], function (im, err) { i.value = ''; if (err) return U.toast('<span>' + esc(err) + '</span>'); pic = U.photo(im, 900, 0); if (pic.length > 660000) pic = U.photo(im, 500, 0); stage(); }); });
     dot();
   }
+  // มือถือ: เลื่อนลงอ่านสินค้า ปุ่มหลบไปให้ไม่บังข้อความ เลื่อนขึ้นหรืออยู่บนสุดจึงกลับมา (มีข้อความใหม่จะไม่หลบ)
+  var lastY = 0;
+  window.addEventListener('scroll', function () { var y = Math.max(0, window.scrollY), d = y - lastY; if (Math.abs(d) < 12 && y > 40) return; lastY = y; if (box) box.classList.toggle('away', d > 0 && y > 40); }, { passive: true });
+  window.addEventListener('hashchange', function () { lastY = 0; if (box) box.classList.remove('away'); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen() && box.contains(document.activeElement)) close(true); });
   return { mount: mount, open: open, close: close, reset: reset, dot: dot };
 })();

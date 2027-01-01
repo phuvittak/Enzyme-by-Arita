@@ -121,7 +121,7 @@ window.Office = (function () {
   function sourceDialog(id) {
     var s = source(id);
     U.dialog({ key: 'src', title: 'แก้ไขร้านต้นทาง', cls: 'small', body: '<div class="stack">' + K.input('se-n', 'ชื่อร้าน', s.name) + K.input('se-c', 'เบอร์หรือ LINE', s.contact) + K.input('se-t', 'หมายเหตุ', s.note, 'text', '', 'เช่น ขั้นต่ำต่อรอบ วันที่ส่งของ') + '</div>', foot: '<button type="button" class="link dl" data-act="del">ลบ</button>' + K.btn('save', 'บันทึก', 'check'),
-      init: function (d, close) { K.wire(d, { save: function () { var v = function (x) { return d.querySelector(x).value.trim(); }; if (!v('#se-n')) return d.querySelector('#se-n').focus(); S.saveSource({ id: s.id, name: v('#se-n'), contact: v('#se-c'), note: v('#se-t') }); close(); K.again(); }, del: function () { S.removeSource(s.id); close(); K.again(); } }); } });
+      init: function (d, close) { K.wire(d, { save: function () { var v = function (x) { return d.querySelector(x).value.trim(); }; if (!v('#se-n')) return d.querySelector('#se-n').focus(); S.saveSource({ id: s.id, name: v('#se-n'), contact: v('#se-c'), note: v('#se-t') }); close(); K.again(); }, del: function () { U.sure('ลบร้านต้นทาง ' + s.name, 'ชื่อ ช่องทางติดต่อ และบันทึกของร้านนี้จะถูกลบและกู้คืนไม่ได้', 'ลบร้านต้นทาง', function () { S.removeSource(s.id); close(); K.again(); }); } }); } });
   }
 
   // ---------- คำตอบอัตโนมัติ ----------
@@ -140,7 +140,7 @@ window.Office = (function () {
         function add(k) { ul.insertAdjacentHTML('beforeend', one({ k: k || '', a: '' })); ul.lastElementChild.querySelector(k ? 'textarea' : 'input').focus(); }
         function read() { return { hi: root.querySelector('#b-hi').value.trim(), none: root.querySelector('#b-none').value.trim(), rules: [].map.call(ul.children, function (li) { return { k: li.querySelector('[data-k]').value, a: li.querySelector('[data-a]').value }; }) }; }
         root.querySelector('#b-try').addEventListener('input', function (e) { var q = e.target.value.trim(); root.querySelector('#b-out').innerHTML = q ? Shop.askResult(q, { quiet: true, max: 1, rules: read().rules }) || '<p class="muted">' + esc(read().none || 'ยังไม่มีคำตอบ ลูกค้าจะเห็นข้อความเมื่อยังไม่มีคำตอบ') + '</p>' : ''; });
-        K.wire(root, { add: function () { add(); }, rm: function (b) { b.closest('li').remove(); }, from: function (b) { add(b.dataset.q); }, save: function () { S.saveReplies(read()); K.again(); if (!Net.on) toast('บันทึกแล้ว'); } });
+        K.wire(root, { add: function () { add(); }, rm: function (b) { var li = b.closest('li'), k = li.querySelector('[data-k]').value.trim(); if (!k && !li.querySelector('[data-a]').value.trim()) return li.remove(); U.sure('ลบคำตอบนี้', 'คำตอบของ “' + (k || 'ข้อที่ยังไม่ได้ใส่คำ') + '” จะถูกลบ กดบันทึกทั้งหมดอีกครั้งจึงมีผลกับเว็บ', 'ลบคำตอบ', function () { li.remove(); }); }, from: function (b) { add(b.dataset.q); }, save: function () { S.saveReplies(read()); K.again(); if (!Net.on) toast('บันทึกแล้ว'); } });
       } };
   }
 

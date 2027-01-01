@@ -91,6 +91,9 @@ window.UI = (function () {
     });
   }
 
+  // กฎของร้าน: ทุกปุ่มลบถามยืนยันหนึ่งครั้ง และบอกว่าจะลบอะไร (ยกเว้นเอาของออกจากตะกร้า)
+  function sure(title, text, yes, go) { confirm({ title: title, text: text, yes: yes, danger: true }).then(function (y) { if (y) go(); }); }
+
   // คัดลอก ถ้าเบราว์เซอร์ไม่ยอม เปิดกล่องข้อความให้กดค้างคัดลอกเอง
   function copyText(text, done) {
     function manual() { dialog({ title: 'คัดลอกข้อความนี้', body: '<p>กดค้างที่ข้อความ เลือกทั้งหมด แล้วคัดลอก</p><textarea id="copy-box" rows="12" readonly>' + esc(text) + '</textarea>', init: function (d) { var t = d.querySelector('textarea'); t.focus(); t.select(); } }); }
@@ -144,5 +147,5 @@ window.UI = (function () {
   function shrink(im, max, limit) {
     var out, n = 0; do { var c = toCanvas(im, max), g = c.getContext('2d'); g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', .82); max = Math.round(max * .8); } while (out.length > limit && ++n < 8); return out;
   }
-  return { shrink: shrink, esc: esc, th: th, hold: hold, ASK: ASK, baht: baht, price: price, date: date, dateTime: dateTime, icon: icon, mark: mark, toast: toast, hush: hush, dialog: dialog, closeAll: closeAll, confirm: confirm, copyText: copyText, openImage: openImage, photo: photo, MON: MON };
+  return { shrink: shrink, esc: esc, th: th, hold: hold, ASK: ASK, baht: baht, price: price, date: date, dateTime: dateTime, icon: icon, mark: mark, toast: toast, hush: hush, dialog: dialog, closeAll: closeAll, confirm: confirm, sure: sure, copyText: copyText, openImage: openImage, photo: photo, MON: MON };
 })();

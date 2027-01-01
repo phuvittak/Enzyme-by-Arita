@@ -110,7 +110,14 @@ export const linkMail = (id, g) => edit(id, (m, d) => { if (!g.email) throw new 
 export const reset = (id, pass) => { const pw = hashPass(good(pass)); return edit(id, (m) => { m.pass = pw; m.pw = new Date().toISOString(); m.v++; }); };
 export const link = (id, g) => edit(id, (m, d) => { if (d.list.some((x) => x.id !== id && x.g === g.sub)) throw new Stop(409, 'google-used'); m.g = g.sub; m.ge = g.email; });
 async function drop(photo) { if (!photo) return; try { await dropFile('img/' + photo.slice(2)); } catch (e) { console.error('photo', e.message); } await purge('img-' + photo.slice(2, 34)); }
-export async function remove(id) { let old = ''; await update('members', (d) => { if (!d) return; const m = d.list.find((x) => x.id === id); old = (m && m.photo) || ''; return { ...d, list: d.list.filter((x) => x !== m) }; }); await touch(); await drop(old); }
+// keep: เคยซื้อของ เหลือไว้เฉพาะชื่อและช่องทางติดต่อใน past แยกจาก list จึงเข้าสู่ระบบไม่ได้ และสมัครใหม่ด้วยเบอร์หรืออีเมลเดิมได้
+export async function remove(id, keep) {
+  let old = ''; await update('members', (d) => {
+    if (!d) return; const m = d.list.find((x) => x.id === id); old = (m && m.photo) || ''; const past = (d.past || []).filter((x) => x.id !== id);
+    if (m && keep) past.unshift({ id: m.id, title: m.title, first: m.first, last: m.last, phone: m.phone, email: m.email, at: m.at, gone: new Date().toISOString() });
+    return { ...d, list: d.list.filter((x) => x !== m), past };
+  }); await touch(); await drop(old);
+}
 // รูปโปรไฟล์: ส่งค่าว่างเพื่อลบ เปลี่ยนได้วันละ 5 ครั้ง กันพื้นที่เก็บข้อมูลแบบฟรีเต็ม
 export async function photo(m, img) {
   const day = thai().slice(0, 10), full = (x) => { if (img && x.pd === day && x.pn >= 5) throw new Stop(429, 'photo-slow'); }; full(m);
@@ -121,4 +128,4 @@ export async function photo(m, img) {
 
 export const show = (m) => ({ title: m.title || '', photo: m.photo || '', first: m.first, last: m.last, phone: m.phone, user: m.user, email: m.email, google: m.g ? m.ge || true : '', pass: !!m.pass, addrs: book(m) });
 // รายชื่อสำหรับหลังบ้าน ไม่มีรหัสผ่าน
-export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: m.photo || '', phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at, pw: m.pw || '' })) : []);
+export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: m.photo || '', phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at, pw: m.pw || '' })).concat((d.past || []).map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: '', phone: m.phone, user: '', email: m.email, google: false, at: m.at, pw: '', gone: m.gone }))) : []);

@@ -111,7 +111,7 @@ window.Member = (function () {
     var box = root.querySelector('.ph'), err = box.querySelector('.err'), rm = box.querySelector('[data-nophoto]'), img = box.querySelector('.av');
     function show(src) { img.innerHTML = src ? '<img src="' + esc(src) + '" alt="">' : icon('user', 40); rm.hidden = !src; }
     box.querySelector('[data-photo]').addEventListener('change', function (e) { var fl = e.target.files[0]; e.target.value = ''; if (!fl) return; err.textContent = ''; U.openImage(fl, function (im, bad) { if (im) set(square(im), show, err); else err.textContent = bad; }); });
-    rm.addEventListener('click', function () { err.textContent = ''; set('', show, err); });
+    rm.addEventListener('click', function () { U.sure('ลบรูปโปรไฟล์', 'รูปนี้จะถูกลบจากบัญชีของคุณ ใส่รูปใหม่ได้ภายหลัง', 'ลบรูป', function () { err.textContent = ''; set('', show, err); }); });
   }
   // สมัครเสร็จแล้วชวนใส่รูป ข้ามได้และใส่ทีหลังได้ที่บัญชีของฉัน
   function joined(r) {

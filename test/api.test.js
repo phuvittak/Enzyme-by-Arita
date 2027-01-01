@@ -237,3 +237,17 @@ test('โอนก่อนคำสั่งซื้อจึงเข้า�
   const s = await call('slip', { id: f.id, phone: f.customer.phone, img: 'data:image/png;base64,' + Buffer.from('p' + PASS).toString('base64') }, { who: false }); assert.equal(s.status, 200); assert.ok(!s.order.hold); assert.ok((await ids()).includes(f.id));
   if (pay) await act(['saveBrand', { pay }]);
 });
+test('ลูกค้าลบบัญชี: เคยซื้อเก็บชื่อและช่องทางติดต่อ ไม่เคยซื้อหรือยกเลิกหมดแล้วหายทั้งหมด', async () => {
+  const shop = jar, people = async () => { const was = jar; jar = shop; const r = await admin('load'); jar = was; return r.members; }, asShop = async (...o) => { const was = jar; jar = shop; const r = await act(...o); jar = was; return r; };
+  const P = 'gone-' + randomBytes(5).toString('hex'), me = (n) => ({ op: 'register', title: 'นาย', first: 'ลา' + n, last: 'แล้ว', phone: '081000550' + n, user: 'gone55' + n, email: `gone${n}@example.com`, password: P });
+  const join = async (n) => { jar = ''; const r = await call('member', me(n)); assert.equal(r.status, 200, r.error); }, order = async (n) => { const f = buy({ customer: { name: 'ลา แล้ว', phone: '081000550' + n } }), r = await call('order', f); assert.equal(r.status, 200, r.error); return f.id; };
+  await asShop(['saveBrand', { pay: { promptpay: { on: false }, bank: { on: false }, cod: { on: false } } }]);
+  await join(1); const id = await order(1); assert.deepEqual(Object.keys(await call('member', { op: 'remove' })).sort(), ['cookie', 'ok', 'status']);
+  const m = (await people()).find((x) => x.phone === '0810005501'); assert.ok(m.gone); assert.equal(m.email, 'gone1@example.com'); assert.deepEqual([m.user, m.pw, m.photo, m.google], ['', '', '', false]);
+  const raw = (await db.read('members')).past.find((x) => x.id === m.id); assert.deepEqual(Object.keys(raw).sort(), ['at', 'email', 'first', 'gone', 'id', 'last', 'phone', 'title']);
+  jar = ''; for (const name of ['0810005501', 'gone551', 'gone1@example.com']) assert.equal((await call('member', { op: 'login', name, password: P })).status, 403);
+  await join(1); assert.equal((await call('member', { op: 'orders' })).orders.length, 0); assert.equal((await people()).filter((x) => x.phone === '0810005501').length, 2);
+  await join(2); await call('member', { op: 'remove' }); assert.ok(!JSON.stringify(await db.read('members')).includes('0810005502'));
+  await join(3); await asShop(['updateOrder', await order(3), { status: 'cancel' }]); await call('member', { op: 'remove' }); assert.ok(!JSON.stringify(await db.read('members')).includes('0810005503'));
+  await asShop(['memberRemove', m.id], ['removeOrders', [id]]); assert.ok(!(await people()).some((x) => x.id === m.id)); jar = shop;
+});

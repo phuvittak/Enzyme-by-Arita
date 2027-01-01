@@ -48,7 +48,7 @@ window.Account = (function () {
       root.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { b.parentNode.nextElementSibling.hidden = false; b.parentNode.hidden = true; var i = root.querySelector('#' + b.dataset.open); i.focus(); i.select(); }); });
       K.wire(root.querySelector('form'), function (v) { return K.check(v, 'ac-') || { op: 'save', title: v('ac-title'), first: v('ac-first'), last: v('ac-last'), phone: v('ac-phone'), user: v('ac-user') }; }, function (r) { K.keep(r.me); window.App.refresh(); done('บันทึกแล้ว'); });
       root.querySelector('[data-mail]').addEventListener('click', mailDialog);
-      root.querySelector('[data-gone]').addEventListener('click', function () { U.confirm({ title: 'ลบบัญชีนี้', text: 'ชื่อ เบอร์โทร และที่อยู่ในบัญชีจะถูกลบและกู้คืนไม่ได้ คำสั่งซื้อที่ส่งให้ร้านแล้วยังอยู่กับร้าน', yes: 'ลบบัญชี', danger: true }).then(function (y) { if (y) K.ask({ op: 'remove' }).then(function () { K.forget(); done('ลบบัญชีแล้ว'); window.App.go('home'); }, fail); }); });
+      root.querySelector('[data-gone]').addEventListener('click', function () { U.confirm({ title: 'ยืนยันลบบัญชีใช่ไหม', text: 'จะเข้าสู่ระบบด้วยบัญชีนี้ไม่ได้อีก และกู้คืนบัญชีไม่ได้', yes: 'ลบบัญชี', danger: true }).then(function (y) { if (y) K.ask({ op: 'remove' }).then(function () { K.forget(); done('ลบบัญชีแล้ว'); window.App.go('home'); }, fail); }); });
     });
   }
   // เปลี่ยนอีเมล: ต้องเป็นอีเมลจริง เลือกบัญชีใหม่ผ่าน Google หรือกดลิงก์ที่ส่งไปอีเมลใหม่ ระหว่างนั้นอีเมลเดิมยังใช้อยู่

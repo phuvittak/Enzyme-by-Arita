@@ -60,7 +60,8 @@ export default post(async (b, req) => {
     case 'addr-drop': return json({ me: M.show(await M.dropAddress(m.id, text(b.id, 20))) });
     case 'password': limit('mempass ' + m.id, 8, 15); return enter(await M.password(m.id, b.old, b.password), b.keep);
     case 'link': return json({ me: M.show(await M.link(m.id, await google(b))) });
-    case 'remove': await M.remove(m.id); return json({ ok: true }, 200, { 'Set-Cookie': M.noCookie });
+    // เคยซื้อ = มีคำสั่งซื้อที่ถึงร้านแล้วและไม่ได้ยกเลิก อย่างน้อยหนึ่งใบ
+    case 'remove': { const docs = await Promise.all(months(24).map(read)), kept = docs.some((d) => d && d.list.some((o) => !o.hold && o.status !== 'cancel' && (o.m === m.id || M.phoneOf(o.customer.phone) === m.phone))); await M.remove(m.id, kept); return json({ ok: true }, 200, { 'Set-Cookie': M.noCookie }); }
     case 'orders': { const docs = await Promise.all(months(6).map(read)); return json({ orders: docs.flatMap((d) => (d ? d.list : [])).filter((o) => o.m === m.id).slice(0, 40).map(forCustomer) }); }
   }
   throw new Stop(400, 'op');

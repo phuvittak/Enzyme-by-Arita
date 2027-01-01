@@ -92,6 +92,8 @@ window.Net = (function () {
   function can(k) { return !on || !me || me.owner || (k !== 'owner' && me.can.indexOf(k) > -1); }
   function who() { return !on || !me ? { owner: true, name: '' } : me; }
   function staff(b) { return admin(b); }
+  // เจ้าของร้านที่กรอกในช่องของลูกค้า: ลองรหัสกับระบบหลังร้านแล้วพาไปเลย
+  function ownerIn(p) { return admin({ op: 'login', password: p }).then(function () { S.set('owner', true); location.hash = '#admin'; }, function (e) { throw new Error(e.message === 'pass' ? 'รหัสผ่านเจ้าของร้านไม่ถูกต้อง' : why(e)); }); }
   document.addEventListener('click', function (e) { if (e.target.closest('[data-leave]')) { if (pending()) U.toast('<span>กำลังบันทึกอยู่ กรุณารอสักครู่</span>'); else leave(); } });
   function older() { all = true; return load().then(redraw); }
   function typing() { var a = document.activeElement; return !!document.querySelector('dialog.dlg') || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
@@ -156,7 +158,7 @@ window.Net = (function () {
         if (token && r.link) return show(r.set ? 'ตั้งรหัสผ่านใหม่ รหัสเดิมจะใช้ไม่ได้อีก' : 'ตั้งรหัสผ่านสำหรับเข้าหลังบ้าน ใช้ครั้งต่อไปทุกเครื่อง', 'setup');
         if (r.in) return begin();
         if (!r.set) return show('ยังไม่ได้ตั้งรหัสผ่าน กรุณาเปิดลิงก์ตั้งรหัสผ่านที่ได้รับ');
-        show(token ? WHY.link + ' ใส่รหัสผ่านที่ตั้งไว้ได้เลย' : 'สำหรับเจ้าของร้าน', 'login');
+        show(token ? WHY.link + ' ใส่รหัสผ่านที่ตั้งไว้ได้เลย' : team ? 'สำหรับเจ้าของร้านและพนักงาน' : 'สำหรับเจ้าของร้าน ใส่รหัสผ่านอย่างเดียว ไม่ต้องใส่ชื่อ', 'login');
       }).catch(function (e) { show(why(e)); });
     } };
   }
@@ -176,5 +178,5 @@ window.Net = (function () {
       } });
   }
 
-  return { can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { can: can, who: who, staff: staff, ownerIn: ownerIn, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

@@ -32,7 +32,7 @@ const low = (x, max) => text(x, max).normalize('NFC').toLowerCase();
 function clean(b) {
   const m = { title: text(b.title, 20), first: text(b.first, 60), last: text(b.last, 60), phone: phoneOf(b.phone), user: low(b.user, 40), email: low(b.email, 120) };
   if (!m.first || !m.last) throw new Stop(400, 'name'); if (!/^0\d{8,9}$/.test(m.phone)) throw new Stop(400, 'phone');
-  if (m.user && (!/^[\p{L}\p{M}\p{N}._-]{3,30}$/u.test(m.user) || /^[\d._-]+$/.test(m.user))) throw new Stop(400, 'user');
+  if (m.user && (!/^[\p{L}\p{M}\p{N}._-]{3,30}$/u.test(m.user) || /^[\d._-]+$/.test(m.user) || /^(admin|แอดมิน|เจ้าของร้าน)$/i.test(m.user))) throw new Stop(400, 'user');
   if (m.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m.email)) throw new Stop(400, 'email'); return m;
 }
 function free(list, m, id) { for (const k of ['phone', 'user', 'email']) if (m[k] && list.some((x) => x.id !== id && x[k] === m[k])) throw new Stop(409, k + '-used'); }

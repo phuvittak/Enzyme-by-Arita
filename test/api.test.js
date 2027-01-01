@@ -87,7 +87,7 @@ test('ข้อความ: เข้าหลังบ้าน ร้าน�
 test('สมาชิก: เข้าได้สามทาง ชื่อซ้ำไม่รับ เห็นเฉพาะคำสั่งซื้อของตัวเอง', async () => {
   const shop = jar; let me = ''; const mem = async (op, more = {}) => { jar = me; const r = await call('member', { op, ...more }); me = jar; jar = shop; return r; };
   const a = { first: 'สมใจ', last: 'ทดสอบ', phone: '+66 81-000-0002', user: 'สมใจ99', email: 'Somjai@Example.com', password: 'pw-' + PASS };
-  for (const [k, v] of [['first', ''], ['last', ''], ['phone', '12'], ['user', '0810000009'], ['user', 'a@b'], ['email', 'x'], ['email', ''], ['user', ''], ['password', 'สั้น']]) assert.equal((await mem('register', { ...a, [k]: v })).status, 400, k);
+  for (const [k, v] of [['first', ''], ['last', ''], ['phone', '12'], ['user', '0810000009'], ['user', 'a@b'], ['user', 'เจ้าของร้าน'], ['user', 'Admin'], ['email', 'x'], ['email', ''], ['user', ''], ['password', 'สั้น']]) assert.equal((await mem('register', { ...a, [k]: v })).status, 400, k);
   const r = await mem('register', a); assert.equal(r.status, 200); assert.equal(r.me.phone, '0810000002'); assert.match(r.cookie, /^em=.*HttpOnly; Secure; SameSite=Strict/);
   for (const [k, e] of [['phone', 'phone-used'], ['user', 'user-used'], ['email', 'email-used']]) { const r2 = await call('member', { op: 'register', first: 'ข', last: 'ค', phone: '0810000003', user: 'khor03', email: 'khor@example.com', password: a.password, [k]: a[k] }, { who: false }); assert.deepEqual([r2.status, r2.error], [409, e]); }
   for (const name of ['0810000002', '081-000-0002', 'somjai@example.com', 'สมใจ99']) assert.equal((await call('member', { op: 'login', name, password: a.password }, { who: false })).status, 200, name);

@@ -52,7 +52,7 @@ export function notes(token) {
 const NOBODY = hashPass(randomBytes(8).toString('hex')), nameOf = (x) => (typeof x === 'string' ? x.trim().toLowerCase().slice(0, 30) : '');
 // เจ้าของไม่ต้องใส่ชื่อ ทีมงานใส่ชื่อผู้ใช้ คืนคุกกี้ของคนนั้น
 export async function login(pass, name) {
-  const a = await account(true), n = nameOf(name); if (!n || n === 'admin') { if (!a || !isPass(pass, a.pass)) throw new Stop(403, 'pass'); return cookie(a); }
+  const a = await account(true), n = nameOf(name); if (!n || /^(admin|แอดมิน|เจ้าของร้าน)$/.test(n)) { if (!a || !isPass(pass, a.pass)) throw new Stop(403, 'pass'); return cookie(a); }
   const s = a && (a.staff || []).find((x) => x.user === n), ok = isPass(pass, s ? s.pass : NOBODY); if (!s || !ok) throw new Stop(403, 'pass'); return staffCookie(a, s);
 }
 export async function saveStaff(b) {

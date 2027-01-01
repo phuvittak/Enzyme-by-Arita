@@ -114,14 +114,15 @@ window.Member = (function () {
     if (s) s.addEventListener('change', function () { fm.querySelectorAll('[autocomplete$=password]').forEach(function (i) { i.type = s.checked ? 'text' : 'password'; }); });
     fm.addEventListener('submit', function (e) {
       e.preventDefault(); if (b.disabled) return; var o = make(function (id) { var x = fm.querySelector('#' + id); return x ? x.value.trim() : ''; }); err.textContent = typeof o === 'string' ? o : ''; if (typeof o === 'string') return;
-      b.disabled = true; ask(o).then(function (r) { b.disabled = false; done(r); }, function (x) { b.disabled = false; err.textContent = why(x); });
+      b.disabled = true; if (o.op === 'login' && live && OWNER.test(o.name)) { Net.ownerIn(o.password).catch(function (x) { b.disabled = false; err.textContent = x.message; }); return; } ask(o).then(function (r) { b.disabled = false; done(r); }, function (x) { b.disabled = false; err.textContent = why(x); });
     });
   }
   function check(v, p) { return !v(p + 'title') ? 'กรุณาเลือกคำนำหน้า' : !v(p + 'first') || !v(p + 'last') ? WHY.name : !/^(0|66)\d{8,9}$/.test(v(p + 'phone').replace(/\D/g, '')) ? WHY.phone : ''; }
 
+  var OWNER = /^(admin|แอดมิน|เจ้าของร้าน)$/i;
   function login() {
     if (me()) return account();
-    return { title: 'เข้าสู่ระบบ', html: page('เข้าสู่ระบบ', 'ดูคำสั่งซื้อได้จากทุกเครื่อง และไม่ต้องกรอกที่อยู่ซ้ำ', googleBox() + form(f('lg-name', 'เบอร์โทรศัพท์ อีเมล หรือชื่อผู้ใช้', 'text', live ? '' : '081-234-5678', 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120"') + pass('lg-pass', 'รหัสผ่าน', 'current-password') + see(), 'เข้าสู่ระบบ') + '<p class="alt">ยังไม่มีบัญชี <a class="link" href="#register">สมัครสมาชิก</a></p><p class="alt"><button type="button" class="link" data-chat="ลืมรหัสผ่าน ขอตั้งรหัสใหม่">ลืมรหัสผ่าน แจ้งร้าน</button></p>'),
+    return { title: 'เข้าสู่ระบบ', html: page('เข้าสู่ระบบ', 'ดูคำสั่งซื้อได้จากทุกเครื่อง และไม่ต้องกรอกที่อยู่ซ้ำ', googleBox() + form(f('lg-name', 'เบอร์โทรศัพท์ อีเมล หรือชื่อผู้ใช้', 'text', live ? '' : '081-234-5678', 'autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120"') + pass('lg-pass', 'รหัสผ่าน', 'current-password') + see(), 'เข้าสู่ระบบ') + (live ? '<p class="alt">เจ้าของร้านและพนักงาน <a class="link" href="#admin">เข้าระบบหลังร้าน</a></p>' : '') + '<p class="alt">ยังไม่มีบัญชี <a class="link" href="#register">สมัครสมาชิก</a></p><p class="alt"><button type="button" class="link" data-chat="ลืมรหัสผ่าน ขอตั้งรหัสใหม่">ลืมรหัสผ่าน แจ้งร้าน</button></p>'),
       after: function (root) { withGoogle(root); wire(root.querySelector('form'), function (v) { return live && (!v('lg-name') || !v('lg-pass')) ? 'กรุณากรอกให้ครบทั้งสองช่อง' : { op: 'login', name: v('lg-name'), password: root.querySelector('#lg-pass').value }; }, function (r) { welcome(r, 'เข้าสู่ระบบแล้ว'); }); } };
   }
   function register() {

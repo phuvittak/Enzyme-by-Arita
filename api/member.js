@@ -3,17 +3,25 @@ import { read, ready } from '../server/db.js';
 import { forCustomer, months, open } from '../server/logic.js';
 import { person } from '../server/google.js';
 import * as M from '../server/members.js';
+import { login, taken, works } from '../server/auth.js';
 import { forget, ipOf, json, limit, post, Stop, text } from '../server/web.js';
 
 const enter = (m) => json({ me: M.show(m) }, 200, { 'Set-Cookie': M.cookie(m) });
 const google = async (b) => person(b.credential, open(await read('shop')).S.brand().google);
 
+const mine = async (b) => { if (b.user && await taken(b.user)) throw new Stop(409, 'user-used'); };
+// ไม่ใช่ลูกค้า: ถ้าเป็นชื่อของเจ้าของหรือพนักงาน เข้าระบบหลังร้านให้เลย จำกัดจำนวนครั้งเท่ากับหน้าหลังร้าน
+async function office(b, ip, e) {
+  if (e.message !== 'pass' || !(await works(b.name))) throw e;
+  limit('login', 60, 15); limit('login ' + ip, 8, 15); const c = await login(b.password, b.name); forget('login ' + ip); return json({ office: true }, 200, { 'Set-Cookie': c });
+}
+
 export default post(async (b, req) => {
   if (!ready) throw new Stop(503, 'off');
   const ip = ipOf(req);
   switch (b.op) {
-    case 'register': limit('reg ' + ip, 8, 60); if (b.web) throw new Stop(400, 'name'); return enter(await M.add(b));
-    case 'login': { const who = 'mem ' + text(b.name, 120).toLowerCase(); limit('mem', 300, 15); limit('mem ip ' + ip, 20, 15); limit(who, 10, 15); const m = await M.enter(b.name, b.password); forget(who); return enter(m); }
+    case 'register': limit('reg ' + ip, 8, 60); if (b.web) throw new Stop(400, 'name'); await mine(b); return enter(await M.add(b));
+    case 'login': { const who = 'mem ' + text(b.name, 120).toLowerCase(); limit('mem', 300, 15); limit('mem ip ' + ip, 20, 15); limit(who, 10, 15); let m; try { m = await M.enter(b.name, b.password); } catch (e) { const r = await office(b, ip, e); forget(who); return r; } forget(who); return enter(m); }
     case 'logout': return json({ ok: true }, 200, { 'Set-Cookie': M.noCookie });
     case 'google': {
       limit('goog ' + ip, 20, 15); const g = await google(b), m = await M.byGoogle(g.sub); if (m) return enter(m);
@@ -24,7 +32,7 @@ export default post(async (b, req) => {
   const m = await M.who(req); limit('me ' + m.id, 60, 10);
   switch (b.op) {
     case 'me': return json({ me: M.show(m) });
-    case 'save': return json({ me: M.show(await M.save(m.id, b)) });
+    case 'save': if (b.user !== m.user) await mine(b); return json({ me: M.show(await M.save(m.id, b)) });
     case 'photo': limit('photo ' + ip, 10, 60); limit('photo', 60, 60); return json({ me: M.show(await M.photo(m, b.img)) });
     case 'address': return json({ me: M.show(await M.saveAddress(m.id, b.address)) });
     case 'password': limit('mempass ' + m.id, 8, 15); return enter(await M.password(m.id, b.old, b.password));

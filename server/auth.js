@@ -40,7 +40,7 @@ const usable = (token, a) => typeof token === 'string' && SETUP.hash && same(sha
 export async function canSetup(token) { return usable(token, await account(true)); }
 export async function setup(token, pass) {
   good(pass); let a;
-  await update('auth', (old) => { if (!usable(token, old)) throw new Stop(403, 'link'); return (a = { ...(old && old.staff ? { staff: old.staff } : {}), secret: key(), pass: hashPass(pass), used: [...((old && old.used) || []), SETUP.hash] }); });
+  await update('auth', (old) => { if (!usable(token, old)) throw new Stop(403, 'link'); return (a = { ...(old && old.staff ? { staff: old.staff } : {}), ...(old && old.user ? { user: old.user } : {}), secret: key(), pass: hashPass(pass), used: [...((old && old.used) || []), SETUP.hash] }); });
   return keep(a);
 }
 // บันทึกภายในของร้านที่ล็อกไว้ในไฟล์ เปิดได้ด้วยลิงก์ตั้งรหัสเท่านั้น
@@ -49,17 +49,28 @@ export function notes(token) {
   const d = createDecipheriv('aes-256-gcm', createHash('sha256').update('notes.' + token).digest(), iv); d.setAuthTag(tag);
   return JSON.parse(Buffer.concat([d.update(body), d.final()]).toString('utf8'));
 }
-const NOBODY = hashPass(randomBytes(8).toString('hex')), nameOf = (x) => (typeof x === 'string' ? x.trim().toLowerCase().slice(0, 30) : '');
+const NOBODY = hashPass(randomBytes(8).toString('hex')), nameOf = (x) => (typeof x === 'string' ? x.trim().normalize('NFC').toLowerCase().slice(0, 40) : '');
+// ชื่อเข้าสู่ระบบของเจ้าของร้าน ตั้งเองได้ในหลังบ้าน ตั้งแล้วชื่อเริ่มต้นใช้ไม่ได้อีก แต่หน้าหลังบ้านเว้นชื่อว่างได้เสมอ
+const FIRST = /^(admin|แอดมิน|เจ้าของร้าน)$/, isOwner = (a, n) => (a && a.user ? n === a.user : FIRST.test(n));
+export const ownerName = (a) => (a && a.user) || 'เจ้าของร้าน';
+const known = (a, n) => !!a && !!n && (isOwner(a, n) || (a.staff || []).some((s) => s.user === n));
+// ชื่อนี้เป็นของเจ้าของหรือพนักงาน ลูกค้าใช้ไม่ได้
+export async function taken(name) { const n = nameOf(name); return FIRST.test(n) || known(await account(), n); }
+export async function works(name) { return known(await account(true), nameOf(name)); }
+export async function rename(name, free) {
+  const n = nameOf(name); if (!/^[\p{L}\p{M}\p{N}._-]{3,30}$/u.test(n) || /^[\d._-]+$/.test(n)) throw new Stop(400, 'user'); if (!(await free(n))) throw new Stop(409, 'user-used'); let a;
+  await update('auth', (x) => { if ((x.staff || []).some((s) => s.user === n)) throw new Stop(409, 'user-used'); return (a = { ...x, user: n }); }); keep(a); return n;
+}
 // เจ้าของไม่ต้องใส่ชื่อ ทีมงานใส่ชื่อผู้ใช้ คืนคุกกี้ของคนนั้น
 export async function login(pass, name) {
-  const a = await account(true), n = nameOf(name); if (!n || /^(admin|แอดมิน|เจ้าของร้าน)$/.test(n)) { if (!a || !isPass(pass, a.pass)) throw new Stop(403, 'pass'); return cookie(a); }
+  const a = await account(true), n = nameOf(name); if (!n || isOwner(a, n)) { if (!a || !isPass(pass, a.pass)) throw new Stop(403, 'pass'); return cookie(a); }
   const s = a && (a.staff || []).find((x) => x.user === n), ok = isPass(pass, s ? s.pass : NOBODY); if (!s || !ok) throw new Stop(403, 'pass'); return staffCookie(a, s);
 }
 export async function saveStaff(b) {
   const name = String(b.name || '').trim().slice(0, 60), user = nameOf(b.user), can = CAN.filter((c) => Array.isArray(b.can) && b.can.includes(c)), pass = b.password ? hashPass(good(b.password)) : null; let a;
   if (!name) throw new Stop(400, 'name'); if (!/^[a-z0-9._-]{3,30}$/.test(user) || user === 'admin') throw new Stop(400, 'user'); if (!can.length) throw new Stop(400, 'can');
   await update('auth', (x) => {
-    const list = [...((x && x.staff) || [])], i = list.findIndex((s) => s.id === b.id); if (list.some((s, n) => n !== i && s.user === user)) throw new Stop(409, 'user-used');
+    const list = [...((x && x.staff) || [])], i = list.findIndex((s) => s.id === b.id); if ((x && x.user === user) || list.some((s, n) => n !== i && s.user === user)) throw new Stop(409, 'user-used');
     if (i < 0) { if (!pass) throw new Stop(400, 'weak'); if (list.length >= 20) throw new Stop(409, 'many'); list.push({ id: randomBytes(6).toString('hex'), v: 1, name, user, pass, can, at: new Date().toISOString() }); }
     else list[i] = { ...list[i], name, user, can, ...(pass ? { pass, v: list[i].v + 1 } : {}) };
     return (a = { ...x, staff: list });

@@ -3,7 +3,7 @@ import { read, ready, update } from '../server/db.js';
 import { keepImage } from '../server/images.js';
 import * as M from '../server/members.js';
 import { fileOf, months, open, plain, publicShop } from '../server/logic.js';
-import { account, canSetup, change, cookie, everyoneOut, inside, login, noCookie, notes, removeStaff, saveStaff, setup, showStaff } from '../server/auth.js';
+import { account, canSetup, change, cookie, everyoneOut, inside, login, noCookie, notes, ownerName, removeStaff, rename, saveStaff, setup, showStaff } from '../server/auth.js';
 import { forget, ipOf, json, limit, post, purge, Stop } from '../server/web.js';
 
 const SHOP = { saveBrand: 1, saveProduct: 1, resetProduct: 1, saveCosts: 1, undoMigrate: 1, keepNew: 1, setAskDone: 1, clearAsked: 1, importAll: 1, saveReplies: 1 };
@@ -96,13 +96,14 @@ export default post(async (b, req) => {
   }
   const me = await inside(req); if (!me) throw new Stop(401, 'login');
   switch (b.op) {
-    case 'load': return json({ ...only(me, await load(b.all ? 24 : 2, me.owner && !!b.notes)), me: { owner: me.owner, name: me.name, can: me.can } });
+    case 'load': return json({ ...only(me, await load(b.all ? 24 : 2, me.owner && !!b.notes)), me: { owner: me.owner, name: me.name, can: me.can, ...(me.owner ? { user: ownerName(await account()) } : {}) } });
     case 'do': return json(only(me, await run(b.ops, me)));
   }
   if (!me.owner) throw new Stop(403, 'can');
   switch (b.op) {
     case 'staff': return json({ staff: showStaff(await account(true)) });
     case 'staffSave': limit('staff ' + ip, 30, 15); return json({ staff: await saveStaff(b) });
+    case 'rename': limit('staff ' + ip, 30, 15); return json({ user: await rename(b.user, async (n) => !((await M.all()) || { list: [] }).list.some((m) => m.user === n)) });
     case 'staffRemove': return json({ staff: await removeStaff(b.id) });
     case 'password': limit('password ' + ip, 8, 15); return enter(await change(b.old, b.password));
     case 'logoutAll': return enter(await everyoneOut());

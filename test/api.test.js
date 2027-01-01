@@ -87,7 +87,7 @@ test('ข้อความ: เข้าหลังบ้าน ร้าน�
 test('สมาชิก: เข้าได้สามทาง ชื่อซ้ำไม่รับ เห็นเฉพาะคำสั่งซื้อของตัวเอง', async () => {
   const shop = jar; let me = ''; const mem = async (op, more = {}) => { jar = me; const r = await call('member', { op, ...more }); me = jar; jar = shop; return r; };
   const a = { first: 'สมใจ', last: 'ทดสอบ', phone: '+66 81-000-0002', user: 'สมใจ99', email: 'Somjai@Example.com', password: 'pw-' + PASS };
-  for (const [k, v] of [['first', ''], ['last', ''], ['phone', '12'], ['user', '0810000009'], ['user', 'a@b'], ['user', 'เจ้าของร้าน'], ['user', 'Admin'], ['email', 'x'], ['email', ''], ['user', ''], ['password', 'สั้น']]) assert.equal((await mem('register', { ...a, [k]: v })).status, 400, k);
+  for (const [k, v] of [['first', ''], ['last', ''], ['phone', '12'], ['user', '0810000009'], ['user', 'a@b'], ['email', 'x'], ['email', ''], ['user', ''], ['password', 'สั้น']]) assert.equal((await mem('register', { ...a, [k]: v })).status, 400, k);
   const r = await mem('register', a); assert.equal(r.status, 200); assert.equal(r.me.phone, '0810000002'); assert.match(r.cookie, /^em=.*HttpOnly; Secure; SameSite=Strict/);
   for (const [k, e] of [['phone', 'phone-used'], ['user', 'user-used'], ['email', 'email-used']]) { const r2 = await call('member', { op: 'register', first: 'ข', last: 'ค', phone: '0810000003', user: 'khor03', email: 'khor@example.com', password: a.password, [k]: a[k] }, { who: false }); assert.deepEqual([r2.status, r2.error], [409, e]); }
   for (const name of ['0810000002', '081-000-0002', 'somjai@example.com', 'สมใจ99']) assert.equal((await call('member', { op: 'login', name, password: a.password }, { who: false })).status, 200, name);
@@ -164,4 +164,16 @@ test('รหัสผ่าน: เปลี่ยน ออกทุกเค�
   jar = old; assert.equal((await admin('load')).status, 401); jar = now; await admin('logoutAll'); assert.equal((await admin('load')).status, 200);
   let last; for (let i = 0; i < 10; i++) last = await call('admin', { op: 'login', password: 'เดา' + i }, { who: false, from: '10.9.9.9' }); assert.equal(last.status, 429);
   assert.equal((await call('admin', { op: 'login', password: PASS + 'x' }, { who: false })).status, 200); assert.ok(!JSON.stringify(await db.read('auth')).includes(PASS)); assert.ok(readdirSync(dir).includes('auth.json'));
+});
+
+test('ชื่อเจ้าของร้าน: เปลี่ยนได้ เข้าจากช่องลูกค้าได้ ลูกค้าและพนักงานใช้ซ้ำไม่ได้', async () => {
+  const shop = jar, sign = (name, password) => call('member', { op: 'login', name, password }, { who: false, from: '9.9.9.9' }), reg = (user) => call('member', { op: 'register', first: 'ก', last: 'ข', phone: '0810000912', user, email: 'own912@example.com', password: 'pw-' + PASS }, { who: false, from: '9.9.9.8' });
+  assert.equal((await call('admin', { op: 'rename', user: 'ใครก็ได้' }, { who: false })).status, 401);
+  for (const [u, n] of [['ab', 400], ['12345', 400], ['a b c', 400]]) assert.equal((await admin('rename', { user: u })).status, n, u);
+  const r = await admin('rename', { user: ' Arita-Shop ' }); assert.equal(r.user, 'arita-shop'); assert.equal((await admin('load')).me.user, 'arita-shop');
+  assert.equal((await reg('Arita-shop')).error, 'user-used'); for (const u of ['เจ้าของร้าน', 'Admin']) assert.equal((await reg(u)).status, 409); assert.equal((await admin('staffSave', { name: 'ก', user: 'arita-shop', password: 'pw-' + PASS, can: ['chat'] })).error, 'user-used');
+  const m = await reg('som912'); assert.equal(m.status, 200); assert.equal((await admin('rename', { user: 'som912' })).error, 'user-used'); jar = m.cookie.split(';')[0]; assert.equal((await call('member', { op: 'save', first: 'ก', last: 'ข', phone: '0810000912', user: 'arita-shop', email: 'own912@example.com' })).error, 'user-used'); jar = shop;
+  const s = await admin('staffSave', { name: 'พี', user: 'pee912', password: 'staff-' + PASS, can: ['chat'] }); assert.ok(s.staff.some((x) => x.user === 'pee912')); assert.equal((await admin('rename', { user: 'pee912' })).error, 'user-used');
+  const p = await sign('pee912', 'staff-' + PASS); assert.equal(p.office, true); assert.match(p.cookie, /^ez=/); assert.equal((await sign('pee912', 'wrongwrong')).status, 403); assert.equal((await sign('เจ้าของร้าน', PASS)).status, 403);
+  let last; for (let i = 0; i < 9; i++) last = await sign('arita-shop', 'เดารหัส' + i); assert.equal(last.status, 429);
 });

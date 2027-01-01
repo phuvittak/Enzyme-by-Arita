@@ -92,8 +92,6 @@ window.Net = (function () {
   function can(k) { return !on || !me || me.owner || (k !== 'owner' && me.can.indexOf(k) > -1); }
   function who() { return !on || !me ? { owner: true, name: '' } : me; }
   function staff(b) { return admin(b); }
-  // เจ้าของร้านที่กรอกในช่องของลูกค้า: ลองรหัสกับระบบหลังร้านแล้วพาไปเลย
-  function ownerIn(p) { return admin({ op: 'login', password: p }).then(function () { S.set('owner', true); location.hash = '#admin'; }, function (e) { throw new Error(e.message === 'pass' ? 'รหัสผ่านเจ้าของร้านไม่ถูกต้อง' : why(e)); }); }
   document.addEventListener('click', function (e) { if (e.target.closest('[data-leave]')) { if (pending()) U.toast('<span>กำลังบันทึกอยู่ กรุณารอสักครู่</span>'); else leave(); } });
   function older() { all = true; return load().then(redraw); }
   function typing() { var a = document.activeElement; return !!document.querySelector('dialog.dlg') || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
@@ -133,7 +131,7 @@ window.Net = (function () {
   var team = false; // มีทีมงานแล้วจึงถามชื่อผู้ใช้
   function form(kind) {
     var fresh = kind === 'setup';
-    return '<form class="box stack" id="gate" novalidate>' + (team && !fresh ? '<div class="f"><label for="g-user">ชื่อผู้ใช้</label><input type="text" id="g-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"><span class="hint">เจ้าของร้านใส่ admin หรือเว้นว่างไว้</span></div>' : '<input type="text" name="username" autocomplete="username" value="admin" hidden>') + (fresh ? pass('g-new', 'รหัสผ่านใหม่', 'new-password', 'อย่างน้อย 8 ตัว และไม่ซ้ำกับที่ใช้ที่อื่น') + pass('g-two', 'รหัสผ่านใหม่อีกครั้ง', 'new-password') : pass('g-pass', 'รหัสผ่าน', 'current-password')) +
+    return '<form class="box stack" id="gate" novalidate>' + (team && !fresh ? '<div class="f"><label for="g-user">ชื่อผู้ใช้</label><input type="text" id="g-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"><span class="hint">เจ้าของร้านเว้นว่างไว้ได้</span></div>' : '<input type="text" name="username" autocomplete="username" value="admin" hidden>') + (fresh ? pass('g-new', 'รหัสผ่านใหม่', 'new-password', 'อย่างน้อย 8 ตัว และไม่ซ้ำกับที่ใช้ที่อื่น') + pass('g-two', 'รหัสผ่านใหม่อีกครั้ง', 'new-password') : pass('g-pass', 'รหัสผ่าน', 'current-password')) +
       '<label class="ck"><input type="checkbox" id="g-see"><span>แสดงรหัสผ่าน</span></label><p class="err" id="g-err" role="alert"></p><button class="btn wide">' + (fresh ? 'ตั้งรหัสผ่านและเข้าหลังบ้าน' : 'เข้าสู่ระบบ') + '</button></form>';
   }
   function wireForm(root, kind, done) {
@@ -178,5 +176,5 @@ window.Net = (function () {
       } });
   }
 
-  return { can: can, who: who, staff: staff, ownerIn: ownerIn, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

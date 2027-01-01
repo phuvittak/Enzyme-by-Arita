@@ -23,6 +23,7 @@ window.Answers = (function () {
       if (k === 'phone') return b.phone ? ' หรือโทร ' + b.phone : '';
       if (k === 'line') return b.line ? ' LINE' : 'แชท';
       if (k === 'pay') return 'ขณะนี้รับชำระโดย ' + S.payOptions().map(function (o) { return o.label + ' (' + o.note + ')'; }).join(' และ ');
+      if (k === 'done') return (b.membersOnly ? 'ต้องเข้าสู่ระบบสมาชิกก่อนสั่งซื้อ ' : '') + (S.payOptions()[0].id === 'later' ? 'กดยืนยัน คำสั่งซื้อส่งถึงร้านทันที ร้านจะแจ้งเลขบัญชีหลังยืนยันยอด' : 'กดยืนยัน โอนเงินตามยอด แล้วแนบสลิปในหน้าถัดไป ร้านจะได้รับคำสั่งซื้อเมื่อแนบสลิปแล้ว');
       if (k === 'lead') return b.leadTime || 'ร้านจะแจ้งวันจัดส่งเมื่อยืนยันคำสั่งซื้อ และส่งเลขพัสดุให้ทางแชท';
       if (k === 'returns') return b.returns || 'หากใช้แล้วไม่เป็นไปตามที่แจ้งไว้ สามารถคืนสินค้าได้ โดยสินค้าต้องยังใช้ไม่หมด กรุณาติดต่อร้านก่อนส่งคืนทุกครั้ง';
       if (k === 'contact') { var c = contacts(b).map(function (x) { return x.name + ' ' + x.text; }); return c.length ? c.join(' · ') : 'ร้านอยู่ระหว่างเตรียมช่องทางติดต่อ'; }

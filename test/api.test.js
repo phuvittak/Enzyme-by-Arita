@@ -194,6 +194,32 @@ test('ทีมงาน: เห็นและทำได้เท่าที
   const mine = jar; jar = shop; await admin('staffSave', { ...s, id: l[0].id, password: undefined, can: ['buy'] }); jar = mine; assert.ok((await admin('load')).book); jar = shop;
   assert.equal((await admin('staffRemove', { id: l[0].id })).staff.length, 0); jar = mine; assert.equal((await admin('load')).status, 401); jar = shop;
 });
+test('ประวัติการทำงาน: เซิร์ฟเวอร์จดเอง เจ้าของเห็นคนเดียว ไม่มีรหัสผ่าน ไม่ออกหน้าร้าน', async () => {
+  const shop = jar, pw = 'log-' + PASS, get = async () => { const k = jar; jar = shop; const r = await admin('log'); jar = k; return r.log; }, top = async (a) => (await get()).find((e) => e.a === a);
+  const id = (await admin('staffSave', { name: 'ฟ้า', user: 'fah01', password: pw, can: ['orders', 'chat', 'products', 'customers', 'settings', 'buy'] })).staff.find((x) => x.user === 'fah01').id;
+  const key = randomBytes(24).toString('base64url'); await call('chat', { op: 'say', key, name: 'คุณเอ', text: 'สวัสดี' }, { who: false }); const o = (await call('order', buy(), { who: false })).order;
+  const m = await call('member', { op: 'register', first: 'ลบ', last: 'ทิ้ง', phone: '0810000931', user: 'del931', email: 'del931@example.com', password: pw }, { who: false });
+  jar = ''; await call('admin', { op: 'login', name: 'fah01', password: pw }); const fah = jar, mid = (await admin('load')).members.find((x) => x.phone === '0810000931').id;
+  await act(['updateOrder', o.id, { status: 'paid' }]); await act(['updateOrder', o.id, { status: 'paid' }]); await act(['chatReply', key, 'ได้ค่ะ']); await act(['saveProduct', 'zezade', { name: 'ชื่อใหม่' }]); await act(['saveBrand', { pay: { bank: { no: '999-1' } } }]); await act(['saveCosts', { 'k5-capsule/60': 731999 }]);
+  const last = await act(['memberPass', mid, 'temp-' + PASS], ['memberRemove', mid], ['chatRemove', key]); assert.equal(last.status, 200);
+  for (const x of [await admin('load'), last, await act(['saveBrand', { hours: '9-17' }])]) assert.ok(!/"log":\[\{"t"/.test(JSON.stringify(x))); assert.equal((await admin('log')).status, 403); assert.equal((await admin('load')).shop.log, undefined);
+  const e = await top('ยืนยันว่าได้รับเงินแล้ว'); assert.deepEqual([e.by, e.n, e.o, e.c[0]], [id, 'ฟ้า', o.id + ' ลูกค้าทดสอบ', ['สถานะ', 'รอร้านยืนยัน', 'ชำระเงินแล้ว']]); let l = await get(); assert.equal(l.filter((x) => x.o === e.o).length, 1);
+  assert.deepEqual((await top('ตอบลูกค้าในเว็บ')).c, [['ข้อความ', 'ได้ค่ะ']]); assert.equal((await top('แก้สินค้า')).c[0][2], 'ชื่อใหม่'); assert.equal((await top('ลบแชทในเว็บ')).x, 1); assert.equal((await top('ลบบัญชีลูกค้า')).o, 'ลบ ทิ้ง'); assert.equal((await top('แก้ต้นทุน')).c[0][2], '฿731,999');
+  assert.ok(l.some((x) => x.a === 'แก้ตั้งค่าร้าน' && x.c.some((c) => c[0] === 'เลขบัญชี' && c[2] === '999-1'))); assert.ok(l.some((x) => x.a === 'เพิ่มทีมงาน' && x.by === 'own'));
+  // ลูกค้าทักหรือสั่งเพิ่ม ประวัติไม่หาย
+  const n = l.length; await call('chat', { op: 'say', key: randomBytes(24).toString('base64url'), text: 'x' }, { who: false }); await call('order', buy(), { who: false }); l = await get(); assert.equal(l.length, n);
+  assert.ok(!JSON.stringify(l).includes(PASS)); for (const f of ['shop', 'auth', 'members']) assert.ok(!JSON.stringify((await db.read(f)).log || []).match(/"salt"|"hash"/));
+  assert.ok(!/731999|731,999|ยืนยันว่าได้รับ|"log"/.test((await pub()).text)); assert.ok(!JSON.stringify(await call('track', { list: [{ id: o.id, phone: '0800000001' }] }, { who: false })).includes('ฟ้า'));
+  jar = shop; await act(['removeOrders', [o.id]]); const d = await top('ลบคำสั่งซื้อ'); assert.deepEqual([d.by, d.x, d.c[0][1]], ['own', 1, 'ชำระเงินแล้ว']); await act(['saveCosts', { 'k5-capsule/60': null }], ['resetProduct', 'zezade']); await admin('staffRemove', { id }); assert.equal((await top('ลบทีมงาน')).o, 'ฟ้า'); assert.ok((await get()).some((x) => x.n === 'ฟ้า'));
+  const { line } = await import('../server/log.js'); await line({ id: 'zz', name: 'พลอย' }, 'ตอบลูกค้าใน LINE', 'คุณบี', [['ข้อความ', 'ค่ะ']]); await line({ id: 'zz', name: 'พลอย' }, 'ลบแชท LINE จากหลังร้าน', 'คุณบี', [], 1); assert.deepEqual((await get()).filter((x) => x.by === 'zz').map((x) => x.c ? x.c[0][1] : x.x).sort(), [1, 'ค่ะ'].sort());
+});
+test('แดชบอร์ดเปิดปิดได้ทีละคน ปิดแล้วไม่ได้ตัวเลข เปิดอย่างเดียวไม่เห็นข้อมูลลูกค้า', async () => {
+  const shop = jar, s = { name: 'นุ่น', user: 'noon01', password: 'st-' + PASS }; await call('order', buy(), { who: false }); let id;
+  for (const [can, f] of [[['dash'], (t, d) => Object.values(d.orders).flat().length && /"total"/.test(t) && !/0800000001|ถนนทดสอบ/.test(t)], [['products'], (t, d) => !Object.values(d.orders).flat().length], [['orders'], (t, d) => !d.me.can.includes('dash')], [['dash', 'orders'], (t, d) => d.me.can.includes('dash') && /0800000001/.test(t)]]) {
+    jar = shop; id = (await admin('staffSave', { ...s, id, can })).staff.find((x) => x.user === 'noon01').id; jar = ''; await call('admin', { op: 'login', name: 'noon01', password: s.password }); const d = await admin('load'); assert.ok(f(JSON.stringify(d), d), can.join());
+  }
+  jar = shop; await db.update('auth', (a) => { a.staff.forEach((x) => { delete x.d; if (x.id === id) x.can = ['orders']; }); return a; }); assert.deepEqual((await (await import('../server/auth.js')).account(true)).staff.find((x) => x.id === id).can, ['orders']); assert.deepEqual((await admin('staff')).staff.find((x) => x.id === id).can, ['dash', 'orders']); await admin('staffRemove', { id });
+});
 test('รหัสผ่าน: เปลี่ยน ออกทุกเครื่อง เดารัว ๆ ถูกหยุด และไม่เก็บรหัสตรง ๆ', async () => {
   const old = jar; assert.equal((await admin('password', { old: 'ผิดแน่นอน', password: PASS + 'x' })).status, 403); assert.equal((await admin('password', { old: PASS, password: PASS + 'x' })).status, 200); const now = jar; assert.notEqual(now, old); assert.equal((await admin('load')).status, 200);
   jar = old; assert.equal((await admin('load')).status, 401); jar = now; await admin('logoutAll'); assert.equal((await admin('load')).status, 200);

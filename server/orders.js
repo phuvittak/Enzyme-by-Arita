@@ -44,7 +44,7 @@ export async function place(f, who, more = {}) {
       d = d || { n: 0, list: [] }; same = d.list.find((o) => o.id === f.id) || null;
       if (same) { if (same.customer.phone !== f.form.customer.phone) throw new Stop(409, 'id'); return; }
       const today = f.id.slice(0, 10); if (d.n >= MONTH_MAX || d.list.filter((o) => o.web && o.id.startsWith(today)).length >= DAY_MAX) throw new Stop(503, 'full');
-      return { n: d.n + 1, list: [{ ...order, ...more, web: true, ...(hold ? { hold: true } : {}), ...(who ? { m: who.id } : {}) }, ...d.list] };
+      return { ...d, n: d.n + 1, list: [{ ...order, ...more, web: true, ...(hold ? { hold: true } : {}), ...(who ? { m: who.id } : {}) }, ...d.list] };
     });
   } catch (e) { if (took) await putBack(order); throw e; }
   if (same && took) await putBack(order);

@@ -107,15 +107,15 @@ export async function useMail(token) {
 // เชื่อม Gmail ใหม่ด้วยปุ่ม Google: Google ยืนยันให้แล้ว บัญชี Google เดิมที่เคยผูกไว้เข้าไม่ได้อีก
 export const linkMail = (id, g) => edit(id, (m, d) => { if (!g.email) throw new Stop(403, 'google'); if (d.list.some((x) => x.id !== id && x.g === g.sub)) throw new Stop(409, 'google-used'); freeMail(d, id, g.email); m.g = g.sub; m.ge = g.email; m.email = g.email; });
 // ร้านตั้งรหัสชั่วคราวให้ลูกค้าที่ลืม เครื่องที่เข้าค้างไว้ออกทั้งหมด
-export const reset = (id, pass) => { const pw = hashPass(good(pass)); return edit(id, (m) => { m.pass = pw; m.pw = new Date().toISOString(); m.v++; }); };
+export const reset = (id, pass, log) => { const pw = hashPass(good(pass)); return edit(id, (m, d) => { m.pass = pw; m.pw = new Date().toISOString(); m.v++; if (log) log(d, m); }); };
 export const link = (id, g) => edit(id, (m, d) => { if (d.list.some((x) => x.id !== id && x.g === g.sub)) throw new Stop(409, 'google-used'); m.g = g.sub; m.ge = g.email; });
 async function drop(photo) { if (!photo) return; try { await dropFile('img/' + photo.slice(2)); } catch (e) { console.error('photo', e.message); } await purge('img-' + photo.slice(2, 34)); }
 // keep: เคยซื้อของ เหลือไว้เฉพาะชื่อและช่องทางติดต่อใน past แยกจาก list จึงเข้าสู่ระบบไม่ได้ และสมัครใหม่ด้วยเบอร์หรืออีเมลเดิมได้
-export async function remove(id, keep) {
+export async function remove(id, keep, log) {
   let old = ''; await update('members', (d) => {
     if (!d) return; const m = d.list.find((x) => x.id === id); old = (m && m.photo) || ''; const past = (d.past || []).filter((x) => x.id !== id);
     if (m && keep) past.unshift({ id: m.id, title: m.title, first: m.first, last: m.last, phone: m.phone, email: m.email, at: m.at, gone: new Date().toISOString() });
-    return { ...d, list: d.list.filter((x) => x !== m), past };
+    const gone = m || (d.past || []).find((x) => x.id === id), next = { ...d, list: d.list.filter((x) => x !== m), past }; if (log && gone) log(next, gone); return next;
   }); await touch(); await drop(old);
 }
 // รูปโปรไฟล์: ส่งค่าว่างเพื่อลบ เปลี่ยนได้วันละ 5 ครั้ง กันพื้นที่เก็บข้อมูลแบบฟรีเต็ม

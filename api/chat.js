@@ -20,7 +20,7 @@ export default post(async (b, req) => {
     if (n.all >= MONTH_MAX || n.today >= DAY_MAX) throw new Stop(503, 'full'); n.all++; n.today++;
     t = mine(d) || { k: key, m: [] }; const name = text(b.name, 60), phone = text(b.phone, 16); if (name) t.name = name; if (phone) t.phone = phone;
     t.m = [...t.m, { w: 'c', t: msg, ...(img ? { img } : {}), at: now.toISOString() }].slice(-LONG); t.at = now.toISOString(); t.wait = (t.wait || 0) + 1; delete t.done;
-    return { n, t: [t, ...d.t.filter((x) => x !== t)].slice(0, THREADS) };
+    return { ...d, n, t: [t, ...d.t.filter((x) => x !== t)].slice(0, THREADS) };
   });
   await purge('tick'); return show(t);
 }, 7.5e5);

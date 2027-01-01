@@ -84,6 +84,7 @@ export const take = async (k) => { const h = hashOf(k); await need(h); return ch
 // ปิดแชท: ระบบกลับมาตอบลูกค้าคนนี้ตั้งแต่ข้อความถัดไป
 export const free = async (k) => { const h = hashOf(k); await need(h); return change(h, { until: await turn(h, false), wait: 0 }); };
 export const done = async (k) => change(hashOf(k), { wait: 0 });
+export const nameIn = async (k) => { const t = await get(hashOf(k)); return t ? t.name || t.tel || 'ลูกค้าใน LINE' : ''; };
 export async function remove(k) {
   const h = hashOf(k), c = getCache(); await c.delete(talkKey(h)); const l = (await c.get(LIST)) || {}; delete l[h]; await c.set(LIST, l, { ttl: KEEP }); await purge('line'); return { gone: k };
 }
@@ -94,7 +95,7 @@ function why(e) {
 // ตอบด้วยกุญแจตอบกลับของข้อความล่าสุดก่อน เพราะไม่นับโควตา กุญแจหมดอายุใน 1 นาทีโดยประมาณ ใช้ไม่ได้แล้วจึงส่งแบบนับโควตา
 export async function say(k, x, id) {
   const h = hashOf(k), t = await need(h), b = await ready(), msg = text(x, 1000); if (!msg || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new Stop(400, 'form'); limit('line say', 120, 10);
-  if (t.m.some((m) => m.key === id)) return { t: view(h, t) }; // กดส่งซ้ำหลังเน็ตสะดุด
+  if (t.m.some((m) => m.key === id)) return { t: view(h, t), again: true }; // กดส่งซ้ำหลังเน็ตสะดุด
   const list = [{ type: 'text', text: msg }]; let free = false;
   if (t.rt && t.rt.at > Date.now() - FRESH) { try { await reply(b, t.rt.t, list); free = true; } catch (e) { if (!(e instanceof LineError) || e.status !== 400) { console.error('line say', e.message); throw why(e); } } }
   if (!free) { try { await push(b, t.u, list, id); } catch (e) { if (!(e instanceof LineError && e.status === 409)) { console.error('line say', e.message); throw why(e); } } left = null; }

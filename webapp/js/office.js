@@ -153,7 +153,7 @@ window.Office = (function () {
   }
 
   // ---------- ทีมงาน ----------
-  var CAN = [['orders', 'คำสั่งซื้อ', 'ดูและเปลี่ยนสถานะคำสั่งซื้อ'], ['buy', 'รอบสั่งซื้อจากร้านต้นทาง', 'เห็นต้นทุนและกำไร'], ['chat', 'ข้อความและคำตอบอัตโนมัติ', ''], ['products', 'สินค้าและราคา', ''], ['customers', 'ลูกค้าและสมาชิก', 'ตั้งรหัสชั่วคราวให้สมาชิกได้'], ['settings', 'แบรนด์และตั้งค่าเว็บไซต์', 'แก้เลขบัญชีรับเงินได้']];
+  var CAN = [['dash', 'แดชบอร์ด', 'เห็นรายได้และยอดขายรวมของร้าน'], ['orders', 'คำสั่งซื้อ', 'ดูและเปลี่ยนสถานะคำสั่งซื้อ'], ['buy', 'รอบสั่งซื้อจากร้านต้นทาง', 'เห็นต้นทุนและกำไร'], ['chat', 'ข้อความและคำตอบอัตโนมัติ', ''], ['products', 'สินค้าและราคา', ''], ['customers', 'ลูกค้าและสมาชิก', 'ตั้งรหัสชั่วคราวให้สมาชิกได้'], ['settings', 'แบรนด์และตั้งค่าเว็บไซต์', 'แก้เลขบัญชีรับเงินได้']];
   var WHY = { name: 'กรุณาใส่ชื่อ', user: 'ชื่อผู้ใช้ต้องเป็นตัวอักษรอังกฤษหรือตัวเลข 3–30 ตัว และไม่ใช่ admin', 'user-used': 'มีคนใช้ชื่อนี้แล้ว', weak: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัว', gmail: 'กรุณาใส่ Gmail ให้ครบ ลงท้ายด้วย @gmail.com', 'gmail-used': 'มีทีมงานใช้ Gmail นี้แล้ว', how: 'กรุณาใส่ Gmail หรือตั้งชื่อผู้ใช้และรหัสผ่าน', can: 'กรุณาเลือกสิทธิ์อย่างน้อยหนึ่งอย่าง', many: 'เพิ่มได้ไม่เกิน 20 คน' };
   function team() {
     // แต่ละคนเป็นหนึ่งกรอบ แก้แล้วกดบันทึกในกรอบนั้น รหัสเดิมเปิดดูไม่ได้ ช่องรหัสว่าง = ไม่เปลี่ยน
@@ -183,5 +183,27 @@ window.Office = (function () {
           del: function (b) { var f = b.closest('form'), s = all.find(function (x) { return x.id === f.dataset.s; }); U.confirm({ title: 'ลบ ' + s.name, text: (s.gmail ? s.gmail + ' ' : '') + 'จะเข้าหลังร้านไม่ได้อีก ทั้งเครื่องที่เปิดค้างไว้ ถ้ามีบัญชีลูกค้าอยู่ บัญชีนั้นยังใช้ได้', yes: 'ลบ', danger: true }).then(function (y) { if (y) Net.staff({ op: 'staffRemove', id: s.id }).then(function (r) { all = r.staff; f.remove(); toast('ลบแล้ว'); }, function () { f.querySelector('.err').textContent = 'ลบไม่ได้ กรุณาลองอีกครั้ง'; }); }); } });
       } };
   }
-  return { need: function () { return total(waiting().filter(on)); }, buy: buy, books: books, bot: bot, team: team, waiting: function () { return waiting().filter(on).length; } };
+  // ---------- ประวัติการทำงาน ----------
+  // เซิร์ฟเวอร์จดและส่งให้เฉพาะเจ้าของร้าน (server/log.js) หน้านี้อ่านอย่างเดียว
+  var TYPE = [['x', 'ลบข้อมูล'], ['chat', 'ตอบลูกค้าและแชท'], ['order', 'คำสั่งซื้อและการชำระเงิน'], ['product', 'สินค้าและราคา'], ['buy', 'ต้นทุนและรอบสั่งซื้อ'], ['member', 'บัญชีลูกค้า'], ['settings', 'ตั้งค่าร้านและคำตอบอัตโนมัติ'], ['team', 'ทีมงานและรหัสผ่าน']], lf = { who: '', k: '' };
+  function log() {
+    function changed(c) { var v = function (x) { return x === '' ? 'ว่าง' : esc(x); }; return '<li><span>' + esc(c[0]) + '</span> ' + (c.length > 2 ? '<s>' + v(c[1]) + '</s> ' + icon('next', 14) + ' <b>' + v(c[2]) + '</b>' : '<b>' + v(c[1]) + '</b>') + '</li>'; }
+    function row(e) { var f = function (o) { return new Date(e.t).toLocaleString('th-TH', Object.assign({ timeZone: 'Asia/Bangkok' }, o)); }; return '<tr><td class="nw"><b>' + f({ day: 'numeric', month: 'short', year: 'numeric' }) + '</b><small>' + f({ hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.</small></td><td><b>' + esc(e.by === 'own' ? 'เจ้าของร้าน' : e.n) + '</b></td><td><span class="lga' + (e.x ? ' x' : '') + '">' + esc(e.a) + '</span>' + (e.o ? '<small>' + esc(e.o) + '</small>' : '') + '</td><td>' + (e.c ? '<ul class="lgc">' + e.c.map(changed).join('') + '</ul>' : '') + '</td></tr>'; }
+    return { title: 'ประวัติการทำงาน', html: K.headline('ประวัติการทำงาน', 'เฉพาะเจ้าของร้าน ใครทำอะไรกับข้อมูลในหลังร้าน ย้อนหลัง 90 วัน') + '<section class="pn" id="lg"><p class="muted">กำลังโหลด</p></section>',
+      after: function (root) {
+        var box = root.querySelector('#lg'), all = [], n = 50;
+        Net.staff({ op: 'log' }).then(function (r) {
+          all = r.log; var who = {}; all.slice().reverse().forEach(function (e) { who[e.by] = e.by === 'own' ? 'เจ้าของร้าน' : e.n; }); if (!who[lf.who]) lf.who = '';
+          var opt = function (v, t, on) { return '<option value="' + esc(v) + '"' + (v === on ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+          box.innerHTML = '<div class="lgf"><div class="f"><label for="l-who">คน</label><select id="l-who">' + opt('', 'ทุกคน', lf.who) + Object.keys(who).map(function (k) { return opt(k, who[k], lf.who); }).join('') + '</select></div><div class="f"><label for="l-k">ประเภท</label><select id="l-k">' + opt('', 'ทุกประเภท', lf.k) + TYPE.map(function (t) { return opt(t[0], t[1], lf.k); }).join('') + '</select></div></div><div id="ll"></div>'; draw();
+        }, function () { box.innerHTML = '<p class="note">โหลดไม่ได้ กรุณาลองอีกครั้ง</p>'; });
+        function draw() {
+          var l = all.filter(function (e) { return (!lf.who || e.by === lf.who) && (!lf.k || (lf.k === 'x' ? e.x : e.k === lf.k)); });
+          root.querySelector('#ll').innerHTML = '<p class="muted" role="status">' + l.length + ' รายการ</p>' + K.grid(['เวลา', 'ใคร', 'ทำอะไร', 'รายละเอียด'], l.slice(0, n).map(row), all.length ? 'ไม่มีรายการตามที่เลือก' : 'ยังไม่มีรายการ ระบบจะเริ่มจดเมื่อมีคนแก้ข้อมูล', 'cards lgt') + (l.length > n ? '<div class="sp">' + K.btn('more', 'ดูเพิ่มอีก ' + Math.min(50, l.length - n) + ' รายการ', '', 'ghost') + '</div>' : '');
+        }
+        box.addEventListener('change', function (e) { if (e.target.id === 'l-who') lf.who = e.target.value; else if (e.target.id === 'l-k') lf.k = e.target.value; else return; n = 50; draw(); });
+        K.wire(root, { more: function () { n += 50; draw(); } });
+      } };
+  }
+  return { log: log, need: function () { return total(waiting().filter(on)); }, buy: buy, books: books, bot: bot, team: team, waiting: function () { return waiting().filter(on).length; } };
 })();

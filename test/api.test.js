@@ -228,3 +228,12 @@ test('สลิปและอีเมลใหม่: ต้องรู้เ
   const t = last(), use = (token) => call('member', { op: 'mail-use', token }, { who: false }); assert.equal((await use(t.slice(0, -2) + 'AA')).error, 'mail-old'); assert.equal((await use(t)).email, 'b778@example.com'); assert.equal((await use(t)).error, 'mail-old');
   assert.ok((await admin('online')).v > 0); assert.equal((await as({ op: 'password', old: 'mail-' + PASS, password: 'new-' + PASS })).status, 200); const row = (await admin('load')).members.find((x) => x.user === 'mail778'); assert.equal(row.email, 'b778@example.com'); assert.ok(Date.parse(row.pw)); assert.ok(!JSON.stringify(row).includes(PASS));
 });
+
+test('โอนก่อนคำสั่งซื้อจึงเข้าหลังร้าน: ร้านไม่เห็นจนกว่าจะแนบสลิป ลูกค้ากลับมาดูได้ เก็บเงินปลายทางไม่รับ', async () => {
+  const pay = (await call('admin', { op: 'load' })).shop.brand?.pay; await act(['saveBrand', { pay: { promptpay: { on: true, id: '0812345678', name: 'ก' }, bank: { on: false, bank: '', no: '', name: '' }, cod: { on: true } } }]);
+  const f = buy({ pay: 'promptpay' }), ids = async () => Object.values((await admin('load')).orders).flat().map((x) => x.id), r = await call('order', f, { who: false }); assert.deepEqual([r.status, r.order.hold], [200, true], r.error);
+  assert.ok(!(await ids()).includes(f.id)); const t = await call('track', { list: [{ id: f.id, phone: f.customer.phone }] }, { who: false }); assert.equal(t.orders[0].hold, true); assert.equal((await call('order', buy({ pay: 'cod' }), { who: false })).status, 409);
+  const month = Object.values((await act(['updateOrder', f.id, { track: 'x' }])).orders).flat(); assert.ok(!month.some((x) => x.hold));
+  const s = await call('slip', { id: f.id, phone: f.customer.phone, img: 'data:image/png;base64,' + Buffer.from('p' + PASS).toString('base64') }, { who: false }); assert.equal(s.status, 200); assert.ok(!s.order.hold); assert.ok((await ids()).includes(f.id));
+  if (pay) await act(['saveBrand', { pay }]);
+});

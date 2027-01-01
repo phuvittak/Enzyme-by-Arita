@@ -152,9 +152,8 @@ window.Store = (function () {
   }
   function payOptions() {
     var p = brand().pay, out = [];
-    if (p.promptpay.on && window.MEQR.isValidId(p.promptpay.id)) out.push({ id: 'promptpay', label: 'พร้อมเพย์', note: 'สแกน QR หลังยืนยันการสั่งซื้อ' });
+    if (p.promptpay.on && window.MEQR.isValidId(p.promptpay.id)) out.push({ id: 'promptpay', label: 'พร้อมเพย์', note: 'สแกน QR และแนบสลิปในหน้าถัดไป' });
     if (p.bank.on && p.bank.no) out.push({ id: 'bank', label: 'โอนเข้าบัญชี', note: [p.bank.bank, p.bank.no, p.bank.name].filter(Boolean).join(' · ') });
-    if (p.cod.on) out.push({ id: 'cod', label: 'เก็บเงินปลายทาง', note: 'ชำระกับเจ้าหน้าที่จัดส่ง' });
     if (!out.length) out.push({ id: 'later', label: 'โอนเงิน', note: 'ร้านจะแจ้งเลขบัญชีหลังยืนยันยอด' });
     return out;
   }
@@ -167,7 +166,8 @@ window.Store = (function () {
   ];
   // โอนแล้วแนบสลิป แต่ร้านยังไม่ได้ตรวจเงินเข้า ยังเป็นสถานะ new อยู่
   function checking(o) { return o.status === 'new' && !!o.slip; }
-  function orderLabel(o) { return checking(o) ? 'รอร้านตรวจเงินเข้า' : statusLabel(o.status); }
+  // hold = ยังไม่ได้โอน มีแต่ลูกค้าที่เห็น
+  function orderLabel(o) { return o.hold && o.status === 'new' ? 'รอชำระเงิน' : checking(o) ? 'รอร้านตรวจเงินเข้า' : statusLabel(o.status); }
   function statusLabel(id) { var s = STATUS.find(function (x) { return x.id === id; }); return s ? s.label : id; }
   function orders() { return get('orders', []); }
   function order(id) { return orders().find(function (o) { return o.id === id; }) || null; }

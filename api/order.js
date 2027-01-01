@@ -37,18 +37,20 @@ export default post(async (b, req) => {
     await update('shop', (d) => { p = price(d); order = make(p); const was = JSON.stringify(publicShop(d)); p.S.moveStock(order, -1); const next = p.dump(); sold = JSON.stringify(publicShop(next)) !== was; return next; });
     took = true;
   }
+  // โอนก่อน คำสั่งซื้อจึงเข้าหลังร้าน: ระหว่างรอสลิปเก็บไว้ให้ลูกค้ากลับมาจ่ายได้จากทุกเครื่อง แต่ร้านยังไม่เห็น
+  const hold = /^(promptpay|bank)$/.test(order.pay) && order.ship != null;
   let same = null;
   try {
     await update(f.file, (d) => {
       d = d || { n: 0, list: [] }; same = d.list.find((o) => o.id === f.id) || null;
       if (same) { if (same.customer.phone !== f.form.customer.phone) throw new Stop(409, 'id'); return; }
       const today = f.id.slice(0, 10); if (d.n >= MONTH_MAX || d.list.filter((o) => o.web && o.id.startsWith(today)).length >= DAY_MAX) throw new Stop(503, 'full');
-      return { n: d.n + 1, list: [{ ...order, web: true, ...(who ? { m: who.id } : {}) }, ...d.list] };
+      return { n: d.n + 1, list: [{ ...order, web: true, ...(hold ? { hold: true } : {}), ...(who ? { m: who.id } : {}) }, ...d.list] };
     });
   } catch (e) { if (took) await putBack(order); throw e; }
   if (same && took) await putBack(order);
-  await purge('tick', ...(sold ? ['shop'] : []));
-  return json({ order: forCustomer(same || { ...order, ...(who ? { m: who.id } : {}) }) });
+  if (!hold || sold) await purge(...(hold ? [] : ['tick']), ...(sold ? ['shop'] : []));
+  return json({ order: forCustomer(same || { ...order, ...(hold ? { hold: true } : {}), ...(who ? { m: who.id } : {}) }) });
 });
 
 const putBack = (o) => update('shop', (d) => { const { S, dump } = open(d); S.moveStock(o, 1); return dump(); }).catch((e) => console.error('stock', o.id, e.message));

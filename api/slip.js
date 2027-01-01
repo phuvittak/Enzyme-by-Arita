@@ -15,6 +15,6 @@ export default post(async (b, req) => {
     if (o.status !== 'new' || o.pay === 'cod') throw new Stop(409, 'slip-closed'); if ((o.slipN || 0) >= EACH) throw new Stop(429, 'slip-many'); if ((d.slips || 0) >= MONTH_MAX) throw new Stop(503, 'full'); return o;
   };
   find(await read(file)); const name = await keepImage(b.img, 5e5, true); let old = '', out;
-  try { await update(file, (d) => { const o = find(d); old = o.slip || ''; o.slip = name; o.slipAt = new Date().toISOString(); o.slipN = (o.slipN || 0) + 1; d.slips = (d.slips || 0) + 1; out = o; return d; }); } catch (e) { await dropImage(name); throw e; }
+  try { await update(file, (d) => { const o = find(d); old = o.slip || ''; delete o.hold; o.slip = name; o.slipAt = new Date().toISOString(); o.slipN = (o.slipN || 0) + 1; d.slips = (d.slips || 0) + 1; out = o; return d; }); } catch (e) { await dropImage(name); throw e; }
   if (old) await dropImage(old); await purge('tick'); return json({ order: forCustomer(out) });
 }, 7.5e5);

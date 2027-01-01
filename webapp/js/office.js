@@ -14,7 +14,7 @@ window.Office = (function () {
   var pick = {};
   function waiting() {
     var used = {}; S.book().rounds.forEach(function (r) { r.orders.forEach(function (id) { used[id] = 1; }); });
-    return S.orders().filter(function (o) { return !used[o.id] && /^(new|paid|packing)$/.test(o.status); });
+    return S.orders().filter(function (o) { return !used[o.id] && /^(new|paid|packing)$/.test(o.status) && !S.checking(o); });
   }
   function on(o) { return o.id in pick ? pick[o.id] : o.status !== 'new' || o.pay === 'cod'; }
   function total(list) {
@@ -29,9 +29,9 @@ window.Office = (function () {
   function sumRows(items) { return items.map(function (i) { return '<tr><td><b>' + esc(i.name) + '</b><br><small>' + esc(i.label) + '</small></td><td class="r"><b class="big">' + i.qty + '</b></td><td class="r">' + (i.n || '') + '</td><td class="r">' + (i.cost == null ? 'ยังไม่ใส่' : baht(i.cost)) + '</td><td class="r">' + (i.cost == null ? '' : baht(i.cost * i.qty)) + '</td></tr>'; }); }
 
   function buy() {
-    var w = waiting(), rounds = S.book().rounds;
+    var w = waiting(), slips = S.orders().filter(S.checking).length, rounds = S.book().rounds;
     return { title: 'รอบสั่งซื้อ', html: K.headline('รอบสั่งซื้อ', 'รวมจำนวนที่ลูกค้าสั่ง แล้วสั่งจากร้านต้นทางทีเดียว') +
-      '<section class="pn" id="sumbox"></section>' +
+      (slips ? '<p class="note warn">มี ' + slips + ' คำสั่งซื้อที่แนบสลิปแล้วแต่ยังไม่ได้ตรวจเงินเข้า จะรวมในรอบนี้ได้หลังกดเงินเข้าแล้วที่ <a href="#admin-orders">หน้าคำสั่งซื้อ</a></p>' : '') + '<section class="pn" id="sumbox"></section>' +
       (w.length ? '<section class="pn" style="margin-top:20px"><h2>คำสั่งซื้อที่รวมในรอบนี้</h2><p class="hint">เลือกใบที่ชำระเงินแล้วให้เอง ใบที่ยังไม่ชำระให้ติ๊กเพิ่มได้</p><ul class="cks pk2">' + w.map(function (o) { return '<li><label class="ck"><input type="checkbox" data-o="' + esc(o.id) + '"' + (on(o) ? ' checked' : '') + '><span><b>' + esc(o.customer.name) + '</b> <span class="st ' + o.status + '">' + S.orderLabel(o) + '</span><small>' + esc(o.id) + ' ' + o.items.map(function (i) { return esc(full(i)) + ' × ' + i.qty; }).join(', ') + '</small></span></label></li>'; }).join('') + '</ul></section>' : '') +
       '<h2 class="sec">รอบที่สั่งแล้ว</h2>' + (rounds.length ? '<ul class="ol">' + rounds.map(function (r) { var c = S.roundCost(r), s = source(r.source); return '<li><button type="button" class="or" data-act="open" data-id="' + esc(r.id) + '"><span class="o1"><b>' + U.date(r.at) + '</b><small>' + r.orders.length + ' คำสั่งซื้อ</small></span><span class="o2"><b>' + esc(s ? s.name : 'ร้านต้นทาง') + '</b><small>' + pieces(r.items) + ' ชิ้น</small></span><span class="o3">' + r.items.map(function (i) { return esc(full(i)) + ' × ' + i.qty; }).join(', ') + '</span><span class="o4"><b>' + (c == null ? '–' : baht(c)) + '</b><small>' + (c == null ? 'ยังไม่ใส่ยอด' : 'บาท') + '</small></span><span class="o5"><span class="st ' + (r.status === 'done' ? 'done' : r.status === 'arrived' ? 'packing' : 'paid') + '">' + label(r.status) + '</span></span></button></li>'; }).join('') + '</ul>' : '<p class="note">ยังไม่มีรอบที่สั่ง</p>') + '<div class="sp">' + sources() + '</div>',
       after: function (root) {

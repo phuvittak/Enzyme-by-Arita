@@ -36,10 +36,12 @@ async function images(x) {
   return x;
 }
 
+// คำสั่งซื้อที่ลูกค้ายังไม่ได้โอน ร้านไม่เห็นและไม่นับ
+const came = (d) => (d ? d.list.filter((o) => !o.hold) : []);
 async function load(n, withNotes) {
   const now = Date.now(), files = months(n), [shop, extra, chat, mem, book, ...docs] = await Promise.all([read('shop'), withNotes ? read('notes') : null, read('chat'), M.all(), read('book'), ...files.map(read)]);
   // open() ปรับข้อมูลตามตารางราคาชุดล่าสุดให้ก่อน หลังบ้านกับหน้าร้านจึงเห็นชุดเดียวกัน
-  return { shop: open(shop).dump(), notes: extra, chat: chat ? chat.t : [], members: M.forShop(mem), book: book || {}, orders: Object.fromEntries(files.map((f, i) => [f, docs[i] ? docs[i].list : []])), months: n, now };
+  return { shop: open(shop).dump(), notes: extra, chat: chat ? chat.t : [], members: M.forShop(mem), book: book || {}, orders: Object.fromEntries(files.map((f, i) => [f, came(docs[i])])), months: n, now };
 }
 
 // ตั้งรหัสครั้งแรก: ลบคำสั่งซื้อที่ใช้ทดสอบก่อนเปิดร้าน
@@ -71,7 +73,7 @@ async function run(ops, me) {
   const out = { orders: {} }, stock = [], { S } = open(null);
   for (const f of Object.keys(todo)) {
     let moves; const d = await update(f, (d) => { moves = []; d = d || { n: 0, list: [] }; for (const t of todo[f]) t(d, (o, patch) => { const dir = patch ? S.patchOrder(o, patch) : -1; if (dir) moves.push([plain(o), dir]); }); return d; });
-    stock.push(...moves); out.orders[f] = d.list;
+    stock.push(...moves); out.orders[f] = came(d);
   }
   for (const s of new Set(slips)) await dropImage(s);
   for (const f of mem) await f(); if (mem.length) out.members = M.forShop(await M.all());

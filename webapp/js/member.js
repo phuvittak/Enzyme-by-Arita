@@ -21,7 +21,7 @@ window.Member = (function () {
       if (!d.detail && m.addrs && m.addrs[0]) pick(d, m.addrs[0]);
       if (!d.name || (was && d.name === full(was))) d.name = full(m); if (!d.phone || (was && d.phone === was.phone)) d.phone = m.phone; S.set('draftOrder', d);
     }
-    if (JSON.stringify(was) !== JSON.stringify(m)) window.App.brandChanged(); return m;
+    if (m && !(was && was.phone === m.phone)) { S.drop('hereAt'); setTimeout(here, 300); } if (JSON.stringify(was) !== JSON.stringify(m)) window.App.brandChanged(); return m;
   }
   // ออกจากระบบ: เครื่องที่ใช้ร่วมกันต้องไม่เหลือชื่อ ที่อยู่ และคำสั่งซื้อของสมาชิก
   function forget() { S.set('bought', S.get('bought', []).filter(function (o) { return !o.mb; })); ['draftOrder', 'chatKey', 'chatLog', 'chatSeen', 'chatAuto'].forEach(S.drop); window.ChatBox.reset(); keep(null); }
@@ -170,6 +170,7 @@ window.Member = (function () {
     var b = S.brand();
     return { title: 'ความเป็นส่วนตัว', html: '<section class="wrap band"><div class="sgc" style="max-width:680px"><h1 tabindex="-1">ความเป็นส่วนตัว</h1>' + [
       ['ข้อมูลที่ร้านเก็บ', 'คำนำหน้า ชื่อ นามสกุล เบอร์โทรศัพท์ ที่อยู่จัดส่ง รายการสั่งซื้อ และข้อความหรือรูปที่ส่งในแชท สมาชิกมีอีเมลและชื่อผู้ใช้ และใส่รูปโปรไฟล์ได้ รหัสผ่านเก็บแบบเข้ารหัส ร้านเปิดดูไม่ได้'],
+      ['เวลาที่เข้าเว็บ', 'ร้านเห็นวันเวลาที่สมาชิกสมัคร และเห็นว่าสมาชิกกำลังเปิดเว็บอยู่หรือเพิ่งออกไปภายในหนึ่งชั่วโมง ไม่เก็บว่าดูหน้าไหน'],
       ['ใช้ทำอะไร', 'ใช้จัดส่งสินค้า ตอบคำถาม และติดต่อเรื่องคำสั่งซื้อ อีเมลใช้ส่งลิงก์ตั้งรหัสผ่านใหม่ ร้านไม่ขายข้อมูลให้ผู้อื่น และส่งชื่อ เบอร์ ที่อยู่ให้บริษัทขนส่งเท่าที่จำเป็น'],
       ['เข้าสู่ระบบด้วย Google', 'ร้านได้รับเฉพาะชื่อและอีเมลจาก Google ไม่เห็นรหัสผ่านและไม่เข้าถึงข้อมูลอื่นในบัญชี'],
       ['ขอดูหรือลบข้อมูล', 'ลบบัญชีได้เองที่หน้าบัญชีของฉัน ส่วนคำสั่งซื้อและแชท แจ้งร้านให้ลบได้' + (b.phone ? ' ทางแชทหรือโทร ' + b.phone : ' ทางแชท')]
@@ -177,6 +178,9 @@ window.Member = (function () {
   }
   // เข้าแบบไม่จดจำ: คุกกี้หายเมื่อปิดเบราว์เซอร์ เปิดเว็บใหม่จึงถามเซิร์ฟเวอร์ก่อน ถ้าหมดแล้วให้ลบข้อมูลในเครื่องด้วย
   if (live && me() && S.get('once', false)) Net.member({ op: 'me' }).catch(function (e) { if (e.status === 401) { forget(); if (/^#(account|checkout|cart|track|order)/.test(location.hash)) window.App.refresh(); } });
+  // บอกร้านว่ากำลังเปิดเว็บอยู่ นาทีละครั้งเฉพาะแท็บที่กำลังดู หลายแท็บนับเป็นครั้งเดียว
+  function here() { if (!live || document.hidden || !me() || Math.abs(Date.now() - S.get('hereAt', 0)) < 50000) return; S.set('hereAt', Date.now()); Net.member({ op: 'here' }).catch(function () {}); }
+  if (live) { setTimeout(here, 1500); setInterval(here, 60000); document.addEventListener('visibilitychange', here); }
   return { needed: needed, expired: function () { S.drop('member'); window.App.brandChanged(); }, me: me, full: full, button: button, login: login, register: register, forgot: forgot, reset: reset, same: same, pick: pick,
     kit: { live: live, ask: ask, why: why, keep: keep, forget: forget, face: face, phone: phone, digits: digits, photoBox: photoBox, wirePhoto: wirePhoto, savePhoto: savePhoto, TITLES: TITLES, f: f, pass: pass, form: form, wire: wire, check: check, WHY: WHY, googleBox: googleBox, wireGoogle: wireGoogle }, privacy: privacy, orders: orders, placed: placed };
 })();

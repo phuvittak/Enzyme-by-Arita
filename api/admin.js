@@ -5,6 +5,7 @@ import * as M from '../server/members.js';
 import { fileOf, months, open, plain, publicShop } from '../server/logic.js';
 import { account, canSetup, change, cookie, everyoneOut, inside, login, noCookie, notes, ownerName, removeStaff, rename, saveStaff, setup, showStaff } from '../server/auth.js';
 import { dropBox, saveBox, state } from '../server/mail.js';
+import { seen } from '../server/online.js';
 import { forget, ipOf, json, limit, post, purge, Stop } from '../server/web.js';
 
 const SHOP = { saveBrand: 1, saveProduct: 1, resetProduct: 1, saveCosts: 1, undoMigrate: 1, keepNew: 1, setAskDone: 1, clearAsked: 1, importAll: 1, saveReplies: 1 };
@@ -93,6 +94,8 @@ export default post(async (b, req) => {
     case 'state': { limit('state ' + ip, 60, 10); const a = await account(); return json({ in: !!(await inside(req)), set: !!a, team: !!(a && (a.staff || []).length), link: b.token ? await canSetup(b.token) : undefined }); }
     case 'setup': { limit('setup ' + ip, 10, 15); const first = !(await account(true)), a = await setup(b.token, b.password); if (first) await tidy(); try { const n = notes(b.token); if (n) await update('notes', () => n); } catch (e) { console.error('notes', e.message); } return enter(a); }
     case 'login': { limit('login', 60, 15); limit('login ' + ip, 8, 15); const c = await login(b.password, b.name); forget('login ' + ip); return json({ ok: true }, 200, { 'Set-Cookie': c }); }
+    // หน้าสรุปลูกค้าถามทุกนาที ใช้ข้อมูลบัญชีที่จำไว้ได้ครึ่งชั่วโมง จะได้ไม่อ่านที่เก็บข้อมูลทุกครั้ง
+    case 'online': { const me = await inside(req, 30 * 60e3); if (!me) throw new Stop(401, 'login'); if (!may(me, 'customers')) throw new Stop(403, 'can'); return json(await seen().catch(() => ({ now: Date.now(), on: {} }))); }
     case 'logout': return json({ ok: true }, 200, { 'Set-Cookie': noCookie });
   }
   const me = await inside(req); if (!me) throw new Stop(401, 'login');

@@ -17,10 +17,15 @@ const sign = (s, x) => createHmac('sha256', s).update('member.' + x).digest('bas
 // ไม่จดจำ: ไม่มี Max-Age เบราว์เซอร์ทิ้งเมื่อปิด และใช้ได้ไม่เกินหนึ่งวัน
 export const cookie = (m, stay = true) => { const x = `${m.id}.${m.v}.${Date.now() + (stay ? DAYS : 1) * 864e5}`; return `em=${x}.${sign(secret, x)}; Path=/;${stay ? ` Max-Age=${DAYS * 86400};` : ''} HttpOnly; Secure; SameSite=Strict`; };
 export const noCookie = 'em=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict';
+const COOKIE = /(?:^|;\s*)em=((\w{16})\.(\d+)\.(\d{13}))\.([\w-]{43})(?:;|$)/;
 // อ่านจากคุกกี้อย่างเดียว ใช้ติดชื่อสมาชิกกับคำสั่งซื้อ
 export async function whoId(req) {
-  const c = /(?:^|;\s*)em=((\w{16})\.(\d+)\.(\d{13}))\.([\w-]{43})(?:;|$)/.exec(req.headers.get('cookie') || ''); if (!c || +c[4] < Date.now()) return null;
+  const c = COOKIE.exec(req.headers.get('cookie') || ''); if (!c || +c[4] < Date.now()) return null;
   if (!secret) await all(); return secret && same(c[5], sign(secret, c[1])) ? { id: c[2], v: +c[3] } : null;
+}
+// สัญญาณออนไลน์: ไม่อ่านที่เก็บข้อมูลเลย เซิร์ฟเวอร์ที่เพิ่งตื่นยังไม่รู้กุญแจจึงเชื่อรหัสสมาชิกในคุกกี้ไปก่อน ปลอมได้แค่จุดสถานะของรหัสที่เดาไม่ได้
+export async function hereId(req) {
+  const c = COOKIE.exec(req.headers.get('cookie') || ''); if (!c || +c[4] < Date.now()) return ''; if (secret && !same(c[5], sign(secret, c[1]))) return ''; return c[2];
 }
 export async function who(req) {
   const w = await whoId(req), d = w && await all(), m = d && d.list.find((x) => x.id === w.id && x.v === w.v);

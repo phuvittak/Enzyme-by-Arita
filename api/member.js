@@ -5,6 +5,7 @@ import { person } from '../server/google.js';
 import * as M from '../server/members.js';
 import { login, taken, works } from '../server/auth.js';
 import { send, state } from '../server/mail.js';
+import { beat } from '../server/online.js';
 import { forget, ipOf, json, limit, post, Stop, text } from '../server/web.js';
 
 const enter = (m, keep) => json({ me: M.show(m) }, 200, { 'Set-Cookie': M.cookie(m, keep !== false) });
@@ -33,6 +34,7 @@ export default post(async (b, req) => {
       return json({ ok: true });
     }
     case 'reset': limit('reset ' + ip, 10, 15); return enter(await M.useReset(b.token, b.password));
+    case 'here': { limit('here ' + ip, 400, 15); limit('here', 3000, 15); const id = await M.hereId(req); return json({ ok: !!id, was: id ? await beat(id).catch(() => false) : false }); }
     case 'logout': return json({ ok: true }, 200, { 'Set-Cookie': M.noCookie });
     case 'google': {
       limit('goog ' + ip, 20, 15); const g = await google(b), m = await M.byGoogle(g.sub); if (m) return enter(m);

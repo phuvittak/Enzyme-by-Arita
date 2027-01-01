@@ -15,7 +15,7 @@ export function good(p) { if (typeof p !== 'string' || p.length < 8 || p.length 
 
 // จำค่าไว้สั้น ๆ ไม่ต้องอ่านที่เก็บทุกครั้ง ออกจากระบบทุกเครื่องจึงมีผลภายใน 1 นาที
 let memo = null;
-export async function account(fresh) { if (fresh || !memo || memo.at < Date.now() - 60e3) memo = { at: Date.now(), a: await read('auth') }; return memo.a; }
+export async function account(fresh, age = 60e3) { if (fresh || !memo || memo.at < Date.now() - age) memo = { at: Date.now(), a: await read('auth') }; return memo.a; }
 const keep = (a) => { memo = { at: Date.now(), a }; return a; };
 
 const sign = (a, exp) => createHmac('sha256', a.secret).update('admin.' + exp).digest('base64url');
@@ -26,14 +26,14 @@ export const CAN = ['orders', 'buy', 'chat', 'products', 'customers', 'settings'
 const signStaff = (a, x) => createHmac('sha256', a.secret).update('staff.' + x).digest('base64url');
 export const staffCookie = (a, s) => { const x = `${Date.now() + DAYS * 864e5}.${s.id}.${s.v}`; return `ez=${x}.${signStaff(a, x)}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Strict`; };
 export const showStaff = (a) => ((a && a.staff) || []).map(({ id, name, user, can, at }) => ({ id, name, user, can, at }));
-export async function inside(req) {
+export async function inside(req, age) {
   const t = /(?:^|;\s*)ez=((\d{13})\.(\w{12})\.(\d+))\.([\w-]{43})(?:;|$)/.exec(req.headers.get('cookie') || '');
   if (t) {
     if (+t[2] < Date.now()) return false;
-    const a = await account(), s = a && (a.staff || []).find((x) => x.id === t[3] && x.v === +t[4]); return s && same(t[5], signStaff(a, t[1])) ? { owner: false, name: s.name, can: s.can } : false;
+    const a = await account(false, age), s = a && (a.staff || []).find((x) => x.id === t[3] && x.v === +t[4]); return s && same(t[5], signStaff(a, t[1])) ? { owner: false, name: s.name, can: s.can } : false;
   }
   const m = /(?:^|;\s*)ez=(\d{13})\.([\w-]{43})(?:;|$)/.exec(req.headers.get('cookie') || ''); if (!m || +m[1] < Date.now()) return false;
-  const a = await account(); return !!a && same(m[2], sign(a, m[1])) ? { owner: true, name: '', can: CAN } : false;
+  const a = await account(false, age); return !!a && same(m[2], sign(a, m[1])) ? { owner: true, name: '', can: CAN } : false;
 }
 
 const usable = (token, a) => typeof token === 'string' && SETUP.hash && same(sha(token), SETUP.hash) && Date.now() < Date.parse(SETUP.until) && !(a && (a.used || []).includes(SETUP.hash));

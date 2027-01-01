@@ -203,3 +203,13 @@ test('ลืมรหัสผ่าน: ส่งลิงก์ทางอี
   assert.equal((await m({ op: 'login', name: 'luem55', password: P })).status, 403); assert.equal((await m({ op: 'login', name: 'luem55', password: N })).status, 200);
   for (let i = 0; i < 4; i++) assert.equal((await m({ op: 'forgot', name: 'luem55' })).status, 200); assert.equal(sent().length, 4, 'บัญชีเดียวได้ไม่เกินสามฉบับต่อชั่วโมง');
 });
+
+test('สถานะออนไลน์: เห็นเฉพาะร้าน และไม่อ่านเขียนที่เก็บข้อมูล', async () => {
+  const { statSync, readdirSync: ls } = await import('node:fs'), shot = () => ls(dir, { recursive: true }).map((f) => f + statSync(join(dir, f)).mtimeMs).join(), shop = jar;
+  const m = await call('member', { op: 'register', title: 'นาย', first: 'ออน', last: 'ไลน์', phone: '0810000777', user: 'online77', email: 'on77@example.com', password: 'online-' + PASS }, { who: false }), ck = m.cookie.split(';')[0], id = /em=(\w{16})/.exec(ck)[1];
+  const here = async (c) => { jar = c; const r = await call('member', { op: 'here' }); jar = shop; return r; };
+  const was = shot(), a = await here(ck), b = await here(ck); assert.deepEqual([a.status, a.ok, a.was, b.was], [200, true, false, true]); assert.equal(shot(), was);
+  assert.equal((await here('')).ok, false); assert.equal((await here(ck.slice(0, -3) + 'AAA')).ok, false);
+  const r = await admin('online'); assert.equal(r.status, 200); assert.ok(r.now - r.on[id] < 5000); assert.deepEqual(Object.keys(r.on), [id]);
+  jar = ck; assert.equal((await admin('online')).status, 401); jar = shop; assert.ok(!Number.isNaN(Date.parse((await admin('load')).members.find((x) => x.id === id).at)));
+});

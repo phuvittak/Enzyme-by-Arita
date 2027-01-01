@@ -509,14 +509,33 @@ window.Admin = (function () {
       after: function (root) {
         var q = root.querySelector('#cq'), out = root.querySelector('#cl');
         function draw() { cf = q.value; var t = cf.trim().toLowerCase(); out.innerHTML = grid(['อันดับ', 'ชื่อ', 'โทร', 'จังหวัด', 'ซื้ออะไร', '>คำสั่งซื้อ', '>ยอดรวม', 'ล่าสุด'], list.map(function (c, i) { return !t || [c.name, c.phone, phoneText(c.phone), has(c)].join(' ').toLowerCase().indexOf(t) > -1 ? '<tr><td class="mono">' + (i + 1) + '</td><td><b>' + esc(c.name) + '</b></td><td class="nw"><a href="tel:' + esc(String(c.phone).replace(/[^\d+]/g, '')) + '">' + esc(phoneText(c.phone)) + '</a></td><td>' + esc(c.where || '–') + '</td><td class="gt">' + esc(has(c) || '–') + '</td><td class="r mono">' + c.n + '</td><td class="r mono">' + bt(c.sum) + '</td><td class="nw">' + U.date(c.at) + '</td></tr>' : ''; }).filter(Boolean), list.length ? 'ไม่พบลูกค้าที่ค้นหา' : 'ยังไม่มีลูกค้า รายชื่อจะขึ้นเองจากคำสั่งซื้อ'); U.hold(out); }
-        q.addEventListener('input', draw); draw(); wire(root, memberActs());
+        q.addEventListener('input', draw); draw(); wire(root, memberActs()); watchOnline(root);
         wire(root, { csv: function () { csv('ลูกค้า', [['ชื่อ', 'เบอร์', 'จังหวัด', 'ซื้ออะไร', 'คำสั่งซื้อ', 'ยอดซื้อ', 'ล่าสุด']].concat(list.map(function (c) { return [c.name, phoneText(c.phone), c.where, has(c), c.n, c.sum, U.date(c.at)]; })).map(function (r) { return r.map(cell).join('\t'); }).join('\n')); } });
       } };
   }
   // ---------- สมาชิก ----------
+  // เวลาไทยเสมอ แม้เปิดจากเครื่องที่ตั้งเวลาประเทศอื่น
+  function thaiTime(iso) { var d = new Date(iso); return U.dateTime(new Date(+d + (420 + d.getTimezoneOffset()) * 6e4)) + ' น.'; }
+  // เขียว = ส่งสัญญาณภายใน 2 นาที เหลือง = ออกไปไม่เกิน 1 ชั่วโมง นอกนั้นไม่มีสี
+  var seen = { on: {}, at: 0, asked: 0 };
+  function state(id) {
+    if (!seen.at) return ['', 'กำลังดูสถานะ']; var t = seen.on[id], m = t ? (Date.now() - seen.at + seen.now - t) / 6e4 : 99;
+    return m < 2 ? ['on', 'ออนไลน์อยู่'] : m < 60 ? ['was', 'ออนไลน์เมื่อ ' + Math.floor(m) + ' นาทีที่แล้ว'] : ['', 'ออฟไลน์'];
+  }
+  function stateHtml(id) { var s = state(id); return '<i class="' + s[0] + '"></i>' + s[1]; }
+  function watchOnline(root) {
+    var box = root.querySelector('#mbs'); if (!box) return;
+    function draw() { box.querySelectorAll('[data-on]').forEach(function (e) { var h = stateHtml(e.dataset.on); if (e.innerHTML !== h) e.innerHTML = h; }); }
+    function ask() {
+      if (!box.isConnected) { clearInterval(t); document.removeEventListener('visibilitychange', ask); return; }
+      if (document.hidden) return; if (Date.now() - seen.asked < 25000) return draw(); seen.asked = Date.now();
+      Net.staff({ op: 'online' }).then(function (r) { seen.on = r.on; seen.now = r.now; seen.at = Date.now(); draw(); }, function () { if (!seen.at) { seen.now = seen.at = Date.now(); } draw(); });
+    }
+    var t = setInterval(ask, 30000); document.addEventListener('visibilitychange', ask); ask();
+  }
   function members() {
     var l = S.members(); if (!Net.on || !l.length) return '';
-    return '<section class="pn soft sp"><h2>สมาชิก ' + l.length + ' คน</h2><div class="tw"><table class="tb"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>เข้าสู่ระบบด้วย</th><th>สมัครเมื่อ</th><th></th></tr></thead><tbody>' + l.map(function (m) { return '<tr><td><span class="who">' + (m.photo ? '<img src="' + esc(m.photo) + '" alt="" width="40" height="40" loading="lazy">' : '') + '<b>' + esc(m.name) + '</b></span></td><td>' + esc(phoneText(m.phone)) + '</td><td>' + esc(['เบอร์', m.user, m.email, m.google && 'Google'].filter(Boolean).join(', ')) + '</td><td>' + U.date(m.at) + '</td><td><button type="button" class="btn sm ghost" data-act="mpass" data-m="' + m.id + '">ตั้งรหัสชั่วคราว</button> <button type="button" class="link" data-act="mdel" data-m="' + m.id + '">ลบ</button></td></tr>'; }).join('') + '</tbody></table></div><p class="hint">ลูกค้าลืมรหัสผ่าน ให้โทรกลับเบอร์ที่สมัครไว้ก่อน แล้วค่อยบอกรหัสชั่วคราว</p></section>';
+    return '<section class="pn soft sp" id="mbs"><h2>สมาชิก ' + l.length + ' คน</h2><div class="tw"><table class="tb"><thead><tr><th>ชื่อ</th><th>เบอร์</th><th>เข้าสู่ระบบด้วย</th><th class="upw">สมัครเมื่อ</th><th></th></tr></thead><tbody>' + l.map(function (m) { return '<tr><td><span class="who">' + (m.photo ? '<img src="' + esc(m.photo) + '" alt="" width="40" height="40" loading="lazy">' : '') + '<span><b>' + esc(m.name) + '</b><small class="onl" data-on="' + esc(m.id) + '">' + stateHtml(m.id) + '</small><small class="onl upa">สมัคร ' + thaiTime(m.at) + '</small></span></span></td><td class="nw">' + esc(phoneText(m.phone)) + '</td><td>' + esc(['เบอร์', m.user, m.email, m.google && 'Google'].filter(Boolean).join(', ')) + '</td><td class="nw upw">' + thaiTime(m.at) + '</td><td><button type="button" class="btn sm ghost" data-act="mpass" data-m="' + m.id + '">ตั้งรหัสชั่วคราว</button> <button type="button" class="link" data-act="mdel" data-m="' + m.id + '">ลบ</button></td></tr>'; }).join('') + '</tbody></table></div><p class="hint onl"><span><i class="on"></i>กำลังเปิดเว็บอยู่</span> <span><i class="was"></i>ออกไปไม่เกิน 1 ชั่วโมง</span> <span><i></i>ออฟไลน์</span></p><p class="hint">ลูกค้าลืมรหัสผ่าน ให้โทรกลับเบอร์ที่สมัครไว้ก่อน แล้วค่อยบอกรหัสชั่วคราว</p></section>';
   }
   function memberActs() {
     function find(b) { return S.members().find(function (m) { return m.id === b.dataset.m; }); }

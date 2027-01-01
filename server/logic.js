@@ -15,7 +15,7 @@ export function open(doc) {
     addEventListener() {}, dispatchEvent() {}, CustomEvent: class {}, crypto: webcrypto,
   };
   win.window = win; createContext(win); files.forEach((f) => f.runInContext(win));
-  return { S: win.Store, dump: () => Object.fromEntries([...box].map(([k, v]) => [k.slice(NS.length), JSON.parse(v)])) };
+  return { S: win.Store, CATS: win.CATS, THEMES: win.THEMES, QR: win.MEQR, dump: () => Object.fromEntries([...box].map(([k, v]) => [k.slice(NS.length), JSON.parse(v)])) };
 }
 export const plain = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 
@@ -32,4 +32,4 @@ export function months(n) {
   return out;
 }
 // ส่วนของคำสั่งซื้อที่ลูกค้าเห็นได้
-export function forCustomer(o) { const c = plain(o); c.items.forEach((i) => delete i.cost); delete c.log; if (c.slip) c.slip = true; c.mb = !!c.m; delete c.m; return c; }
+export function forCustomer(o) { const c = plain(o); c.items.forEach((i) => delete i.cost); delete c.log; delete c.line; if (c.slip) c.slip = true; c.mb = !!c.m; delete c.m; return c; }

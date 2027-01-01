@@ -4,6 +4,7 @@ import { dropImage, keepImage } from '../server/images.js';
 import * as M from '../server/members.js';
 import { fileOf, months, open, plain, publicShop } from '../server/logic.js';
 import { account, canSetup, change, cookie, everyoneOut, inside, login, noCookie, notes, ownerName, removeStaff, rename, saveStaff, setup, showStaff } from '../server/auth.js';
+import * as Line from '../server/line-setup.js';
 import { dropBox, saveBox, state } from '../server/mail.js';
 import { changedAt, seen } from '../server/online.js';
 import { forget, ipOf, json, limit, post, purge, Stop } from '../server/web.js';
@@ -116,6 +117,9 @@ export default post(async (b, req) => {
     case 'mail': return json(await state());
     case 'mailSave': limit('mailsave ' + ip, 8, 15); return json(await saveBox(open(await read('shop')).S.brand().name, b));
     case 'mailDrop': return json(await dropBox());
+    case 'line': return json(await Line.state(!!b.check));
+    case 'lineSave': limit('linesave ' + ip, 10, 15); return json(await Line.connect(new URL(req.headers.get('origin')).host, b));
+    case 'lineDrop': return json(await Line.disconnect());
     case 'logoutAll': return enter(await everyoneOut());
   }
   throw new Stop(400, 'op');

@@ -127,5 +127,5 @@ export async function photo(m, img) {
 }
 
 export const show = (m) => ({ title: m.title || '', photo: m.photo || '', first: m.first, last: m.last, phone: m.phone, user: m.user, email: m.email, google: m.g ? m.ge || true : '', pass: !!m.pass, addrs: book(m) });
-// รายชื่อสำหรับหลังบ้าน ไม่มีรหัสผ่าน
-export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: m.photo || '', phone: m.phone, user: m.user, email: m.email, google: !!m.g, at: m.at, pw: m.pw || '' })).concat((d.past || []).map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: '', phone: m.phone, user: '', email: m.email, google: false, at: m.at, pw: '', gone: m.gone }))) : []);
+// รายชื่อสำหรับหลังบ้าน ไม่มีรหัสผ่าน key บอกแค่ว่ามีหรือไม่มี
+export const forShop = (d) => (d ? d.list.map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: m.photo || '', phone: m.phone, user: m.user, email: m.email, google: !!m.g, gmail: m.g ? m.ge || '' : '', key: !!m.pass, at: m.at, pw: m.pw || '' })).concat((d.past || []).map((m) => ({ id: m.id, name: (m.title || '') + m.first + ' ' + m.last, photo: '', phone: m.phone, user: '', email: m.email, google: false, at: m.at, pw: '', gone: m.gone }))) : []);

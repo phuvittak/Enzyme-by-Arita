@@ -10,6 +10,8 @@ import { askAgain } from '../server/orders.js';
 import * as Bank from '../server/slip-bank.js';
 import { dropBox, saveBox, state } from '../server/mail.js';
 import { tiers } from '../server/costs.js';
+import * as Drive from '../server/drive.js';
+import { ever } from '../server/ledger.js';
 import * as Log from '../server/log.js';
 import { changedAt, seen } from '../server/online.js';
 import { forget, ipOf, json, limit, post, purge, Stop } from '../server/web.js';
@@ -22,7 +24,7 @@ const may = (me, ...list) => me.owner || list.some((c) => me.can.includes(c));
 // ตัดส่วนที่คนนี้ไม่มีสิทธิ์เห็นออกก่อนส่ง ต้นทุนเห็นเฉพาะคนที่ดูแลรอบสั่งซื้อและบัญชี
 function only(me, out) {
   if (out.shop) out.shop = Log.bare(out.shop); if (out.book) out.book = Log.bare(out.book);
-  const buy = may(me, 'buy'); if (buy && out.shop) out.shop = { ...out.shop, tiers: tiers() }; if (me.owner) return out;
+  const buy = may(me, 'buy'); if (buy && out.shop) out.shop = { ...out.shop, tiers: tiers() }; if (me.owner) return out; delete out.gd;
   // แดชบอร์ดอย่างเดียว: ส่งเฉพาะตัวเลข ไม่มีเบอร์ ที่อยู่ หรือสลิปของลูกค้า
   if (out.orders && !may(me, 'orders', 'buy', 'customers')) out.orders = may(me, 'dash') ? Object.fromEntries(Object.entries(out.orders).map(([f, l]) => [f, l.map(({ id, at, status, fulfil, items, subtotal, ship, total, pay, customer, slip }) => ({ id, at, status, fulfil, items, subtotal, ship, total, pay, customer: { name: customer.name, phone: '' }, log: [], ...(slip ? { slip: true } : {}) }))])) : {};
   if (!buy) {
@@ -58,14 +60,14 @@ const tidy = () => Promise.all(months(2).map((f) => update(f, (d) => { const lis
 const MOVE = { paid: 'ยืนยันว่าได้รับเงินแล้ว', packing: 'เตรียมจัดส่ง', shipped: 'จัดส่งแล้ว', done: 'ส่งสำเร็จ' };
 async function run(ops, me) {
   if (!Array.isArray(ops) || !ops.length || ops.length > 80) throw new Stop(400, 'ops');
-  const { S } = open(null), slips = [], todo = {}, shopOps = [], chatOps = [], bookOps = [], mem = []; const talk = (k, f) => chatOps.push((d) => { const t = d.t.find((x) => x.k === k); if (t) f(t, d); }), log = (d, ...x) => Log.note(d, me, ...x), name = Log.orderName; const at = (id) => { const f = fileOf(id); if (!f) throw new Stop(400, 'id'); return (todo[f] = todo[f] || []); };
+  const { S } = open(null), slips = [], sold = new Set(), todo = {}, shopOps = [], chatOps = [], bookOps = [], mem = []; const talk = (k, f) => chatOps.push((d) => { const t = d.t.find((x) => x.k === k); if (t) f(t, d); }), log = (d, ...x) => Log.note(d, me, ...x), name = Log.orderName; const at = (id) => { const f = fileOf(id); if (!f) throw new Stop(400, 'id'); return (todo[f] = todo[f] || []); };
   for (const op of ops) {
     const fn = op && op.fn, a = Array.isArray(op && op.args) ? op.args : [];
     if (!me.owner && !(Object.hasOwn(NEED, fn) && may(me, ...NEED[fn]))) throw new Stop(403, 'can');
-    if (fn === 'updateOrder' && obj(a[1])) at(a[0]).push((d, move) => { const o = d.list.find((x) => x.id === a[0]); if (!o) return; const p = {}; for (const k of ['status', 'ship', 'total', 'track', 'paid']) if (k in a[1]) p[k] = a[1][k]; const was = Log.orderLook(S, o), from = o.status, next = S.nextOf(o); move(o, p); const c = Log.diff(was, Log.orderLook(S, o)); if (c.length) log(d, 'order', o.status === from ? 'แก้คำสั่งซื้อ' : o.status === 'cancel' ? 'ยกเลิกคำสั่งซื้อ' : o.status === next ? MOVE[next] : 'ย้อนสถานะคำสั่งซื้อ', name(o), c); });
+    if (fn === 'updateOrder' && obj(a[1])) at(a[0]).push((d, move) => { const o = d.list.find((x) => x.id === a[0]); if (!o) return; const p = {}; for (const k of ['status', 'ship', 'total', 'track', 'paid']) if (k in a[1]) p[k] = a[1][k]; const was = Log.orderLook(S, o), from = o.status, next = S.nextOf(o); move(o, p); const c = Log.diff(was, Log.orderLook(S, o)); if (ever(o) && c.some(([k]) => k !== 'เลขพัสดุ')) sold.add(fileOf(o.id)); if (c.length) log(d, 'order', o.status === from ? 'แก้คำสั่งซื้อ' : o.status === 'cancel' ? 'ยกเลิกคำสั่งซื้อ' : o.status === next ? MOVE[next] : 'ย้อนสถานะคำสั่งซื้อ', name(o), c); });
     else if (fn === 'takeOrder') at(a[0]).push((d) => { const o = d.list.find((x) => x.id === a[0] && x.hold); if (!o) return; delete o.hold; log(d, 'order', 'รับคำสั่งซื้อที่ยังไม่มีสลิปเข้าระบบ', name(o)); });
-    else if (fn === 'removeOrders' && Array.isArray(a[0])) for (const id of a[0]) at(id).push((d) => { const o = d.list.find((x) => x.id === id); if (!o) return; if (o.slip) slips.push(o.slip); d.list = d.list.filter((x) => x.id !== id); log(d, 'order', 'ลบคำสั่งซื้อ', name(o), [['สถานะก่อนลบ', S.orderLabel(o)], ['ยอดรวม', '฿' + (+o.total || 0).toLocaleString('en-US')]], 1); });
-    else if (fn === 'importOrder' && obj(a[0])) at(a[0].id).push((d, move) => { if (d.list.some((x) => x.id === a[0].id)) return; d.list.unshift(a[0]); move(a[0], null); log(d, 'order', 'นำเข้าคำสั่งซื้อ', name(a[0])); });
+    else if (fn === 'removeOrders' && Array.isArray(a[0])) for (const id of a[0]) at(id).push((d) => { const o = d.list.find((x) => x.id === id); if (!o) return; if (o.slip) slips.push(o.slip); if (ever(o)) sold.add(fileOf(id)); d.list = d.list.filter((x) => x.id !== id); log(d, 'order', 'ลบคำสั่งซื้อ', name(o), [['สถานะก่อนลบ', S.orderLabel(o)], ['ยอดรวม', '฿' + (+o.total || 0).toLocaleString('en-US')]], 1); });
+    else if (fn === 'importOrder' && obj(a[0])) at(a[0].id).push((d, move) => { if (d.list.some((x) => x.id === a[0].id)) return; d.list.unshift(a[0]); if (ever(a[0])) sold.add(fileOf(a[0].id)); move(a[0], null); log(d, 'order', 'นำเข้าคำสั่งซื้อ', name(a[0])); });
     else if (fn === 'chatReply' && typeof a[1] === 'string' && a[1].trim()) talk(a[0], (t, d) => { if (a[2] && t.m.some((x) => x.at === a[2])) return; t.m = [...t.m.map(({ n, ...m }) => m), { w: 's', t: a[1].trim().slice(0, 1000), at: a[2] || new Date().toISOString() }].slice(-100); t.at = t.m.at(-1).at; t.wait = 0; delete t.done; d.t = [t, ...d.t.filter((x) => x !== t)]; log(d, 'chat', 'ตอบลูกค้าในเว็บ', Log.chatName(t), [['ข้อความ', a[1]]]); });
     else if (fn === 'chatClose') talk(a[0], (t, d) => { if (t.done && !t.wait) return; t.wait = 0; t.done = true; t.m = t.m.map(({ n, ...m }) => m); log(d, 'chat', 'ปิดแชทในเว็บ', Log.chatName(t)); });
     else if (fn === 'chatRemove') talk(a[0], (t, d) => { d.t = d.t.filter((x) => x !== t); log(d, 'chat', 'ลบแชทในเว็บ', Log.chatName(t), [['จำนวนข้อความ', t.m.length]], 1); });
@@ -75,7 +77,7 @@ async function run(ops, me) {
     else if (Object.hasOwn(SHOP, fn)) {
       if (fn === 'importAll') { // ข้อมูลสำรอง: คำสั่งซื้อแยกลงแฟ้มตามเดือน ที่เหลือเป็นข้อมูลร้าน
         let o; try { o = JSON.parse(a[0]); } catch { throw new Stop(400, 'ops'); } if (!obj(o)) throw new Stop(400, 'ops');
-        for (const x of Array.isArray(o.orders) ? o.orders : []) if (x && !x.sample && fileOf(x.id)) at(x.id).push((d) => { d.list = [x, ...d.list.filter((y) => y.id !== x.id)]; });
+        for (const x of Array.isArray(o.orders) ? o.orders : []) if (x && !x.sample && fileOf(x.id)) at(x.id).push((d) => { if (ever(x)) sold.add(fileOf(x.id)); d.list = [x, ...d.list.filter((y) => y.id !== x.id)]; });
         if (obj(o.book)) { const b = o.book; bookOps.push((s) => { s.wipe(['book']); for (const [k, f] of [['rounds', 'saveRound'], ['ledger', 'saveEntry'], ['sources', 'saveSource']]) for (const x of [...(Array.isArray(b[k]) ? b[k] : [])].reverse()) s[f](x); return []; }); } delete o.book;
         delete o.orders; shopOps.push({ fn, args: [JSON.stringify(await images(o))] });
       } else shopOps.push({ fn, args: await images(a) });
@@ -98,7 +100,7 @@ async function run(ops, me) {
     });
     if (changed) await purge('shop');
   }
-  await purge('tick'); return out;
+  await purge('tick'); if (bookOps.length) months(2).forEach((f) => sold.add(f)); if (sold.size) await Drive.later([...sold]); return out; // ลงบัญชีและเก็บสลิปหลังตอบไปแล้ว
 }
 
 export default post(async (b, req) => {
@@ -116,7 +118,7 @@ export default post(async (b, req) => {
   }
   const me = await inside(req); if (!me) throw new Stop(401, 'login');
   switch (b.op) {
-    case 'load': return json({ ...only(me, await load(b.all ? 24 : 2, me.owner && !!b.notes)), me: { owner: me.owner, name: me.name, can: me.can, ...(me.owner ? { user: ownerName(await account()) } : {}) } });
+    case 'load': return json({ ...only(me, { ...(await load(b.all ? 24 : 2, me.owner && !!b.notes)), ...(me.owner ? { gd: await Drive.flag() } : {}) }), me: { owner: me.owner, name: me.name, can: me.can, ...(me.owner ? { user: ownerName(await account()) } : {}) } });
     case 'do': return json(only(me, await run(b.ops, me)));
   }
   if (/^line(Say|Take|Free|Done|Remove)$/.test(b.op)) { if (!may(me, 'chat')) throw new Stop(403, 'can'); 
@@ -140,6 +142,10 @@ export default post(async (b, req) => {
     case 'line': return json(await Line.state(!!b.check));
     case 'lineSave': limit('linesave ' + ip, 10, 15); { const r = await Line.connect(new URL(req.headers.get('origin')).host, b); await Log.alone(Log.entry(me, 'settings', 'เชื่อมบัญชี LINE ของร้าน', [r.name, r.basic].filter(Boolean).join(' '))); return json(r); }
     case 'lineDrop': { const r = await Line.disconnect(); await Log.alone(Log.entry(me, 'settings', 'เลิกเชื่อมบัญชี LINE', '', [], 1)); return json(r); }
+    case 'gd': return json(await Drive.state());
+    case 'gdSave': limit('gdsave ' + ip, 12, 15); { const r = await Drive.connect(b.code, b.secret, new URL(req.headers.get('origin')).origin); await Log.alone(Log.entry(me, 'settings', 'เชื่อม Google Drive', r.email)); return json(r); }
+    case 'gdFill': limit('gdfill ' + ip, 60, 15); { const r = await Drive.fill(); if (!r.left && !r.err) await Log.alone(Log.entry(me, 'settings', 'ตรวจบัญชีและสลิปใน Google ให้ครบ', r.email)); return json(r); }
+    case 'gdDrop': { const r = await Drive.drop(); await Log.alone(Log.entry(me, 'settings', 'เลิกเชื่อม Google Drive', '', [], 1)); return json(r); }
     case 'logoutAll': return enter(await everyoneOut());
   }
   throw new Stop(400, 'op');

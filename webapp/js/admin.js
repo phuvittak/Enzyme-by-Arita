@@ -4,7 +4,7 @@ window.Admin = (function () {
   'use strict';
   var S = window.Store, U = window.UI, Shop = window.Shop, Net = window.Net, esc = U.esc, baht = U.baht, icon = U.icon;
   // ช่องสุดท้ายคือสิทธิ์ที่ต้องมี owner = เจ้าของเท่านั้น (ทีมงานตั้งสิทธิ์ในหน้าทีมงาน เซิร์ฟเวอร์ตรวจซ้ำทุกครั้ง)
-  var MENU = [['', 'chart', 'แดชบอร์ด', 'dash'], ['products', 'box', 'คลัง / สต็อก', 'products'], ['orders', 'bill', 'คำสั่งซื้อ', 'orders'], ['buy', 'truck', 'รอบสั่งซื้อ', 'buy'], ['books', 'list', 'ระบบ ERP / บัญชี', 'buy'], ['shop', 'gear', 'ตั้งค่าเว็บไซต์', 'settings'], ['brand', 'paint', 'แบรนด์และโลโก้', 'settings'], ['chat', 'chat', 'กล่องข้อความออนไลน์', 'chat'], ['customers', 'users', 'สรุปลูกค้า', 'customers'], ['bot', 'ask', 'คำตอบอัตโนมัติ', 'chat'], ['line', 'chat', 'แชท LINE', 'settings'], ['analysis', 'eye', 'วิเคราะห์สินค้า', 'products'], ['missing', 'todo', 'รอข้อมูล', 'owner'], ['team', 'user', 'จัดการทีมงาน', 'owner'], ['log', 'list', 'ประวัติการทำงาน', 'owner']].filter(function (m) { return Net.on || !/^(chat|team)$/.test(m[0]); });
+  var MENU = [['', 'chart', 'แดชบอร์ด', 'dash'], ['products', 'box', 'คลัง / สต็อก', 'products'], ['orders', 'bill', 'คำสั่งซื้อ', 'orders'], ['buy', 'truck', 'รอบสั่งซื้อ', 'buy'], ['drive', 'list', 'บัญชีและสลิป', 'owner'], ['books', 'list', 'ระบบ ERP / บัญชี', 'buy'], ['shop', 'gear', 'ตั้งค่าเว็บไซต์', 'settings'], ['brand', 'paint', 'แบรนด์และโลโก้', 'settings'], ['chat', 'chat', 'กล่องข้อความออนไลน์', 'chat'], ['customers', 'users', 'สรุปลูกค้า', 'customers'], ['bot', 'ask', 'คำตอบอัตโนมัติ', 'chat'], ['line', 'chat', 'แชท LINE', 'settings'], ['analysis', 'eye', 'วิเคราะห์สินค้า', 'products'], ['missing', 'todo', 'รอข้อมูล', 'owner'], ['team', 'user', 'จัดการทีมงาน', 'owner'], ['log', 'list', 'ประวัติการทำงาน', 'owner']].filter(function (m) { return Net.on || !/^(chat|team|drive)$/.test(m[0]); });
   // ร้านไม่ได้เก็บของเอง จึงไม่แสดงหน้าบัญชี ERP และการนับสต็อก เปิดกลับได้ที่ stock ใน data/brand.js
   function counts() { return !!S.brand().stock; }
   function menu() { return MENU.filter(function (m) { return Net.can(m[3]) && (m[0] !== 'books' || counts()); }); }
@@ -24,7 +24,7 @@ window.Admin = (function () {
   function marks(sub) {
     var on; document.querySelectorAll('[data-menu]').forEach(function (a) { if (a.dataset.menu === sub) { a.setAttribute('aria-current', 'page'); on = a; } else a.removeAttribute('aria-current'); });
     var n = S.orders().filter(function (o) { return o.status === 'new'; }).length, m = missing().filter(function (x) { return !x.done; }).length;
-    var set = function (k, v) { var e = document.querySelector('[data-badge="' + k + '"]'); if (e) e.textContent = v || ''; }; set('orders', n); set('buy', Net.can('buy') ? window.Office.waiting() : 0); set('missing', m); set('chat', S.chats().reduce(function (k, t) { return k + (t.wait ? 1 : 0); }, 0));
+    var set = function (k, v) { var e = document.querySelector('[data-badge="' + k + '"]'); if (e) e.textContent = v || ''; }; set('orders', n); set('drive', Net.drive().err ? '!' : ''); set('buy', Net.can('buy') ? window.Office.waiting() : 0); set('missing', m); set('chat', S.chats().reduce(function (k, t) { return k + (t.wait ? 1 : 0); }, 0));
     // ปุ่มเมนูบนมือถือรวมคำสั่งซื้อใหม่กับแชทที่รอตอบ เฉพาะเมนูที่คนนี้เห็น
     var sum = ['orders', 'chat'].reduce(function (k, x) { var e = document.querySelector('[data-badge="' + x + '"]'); return k + (e ? +e.textContent || 0 : 0); }, 0), b = document.querySelector('.mnb');
     if (b) { b.hidden = !sum; b.textContent = sum > 99 ? '99+' : sum || ''; b.parentNode.setAttribute('aria-label', sum ? 'เมนู มีงานรออยู่ ' + sum + ' รายการ' : 'เมนู'); }
@@ -32,7 +32,7 @@ window.Admin = (function () {
   }
   function page(sub) {
     var mine = menu(), hit = MENU.find(function (m) { return m[0] === sub; }); if (hit && mine.indexOf(hit) < 0 && mine.length) { sub = mine[0][0]; history.replaceState(null, '', '#admin' + (sub ? '-' + sub : '')); }
-    var f = { '': home, orders: orders, buy: window.Office.buy, books: window.Office.books, bot: window.Office.bot, team: Net.on ? window.Office.team : Shop.notFound, log: Net.on ? window.Office.log : Shop.notFound, chat: Net.on ? chatPage : Shop.notFound, line: linePage, products: products, analysis: analysis, missing: missingPage, customers: customers, brand: brand, shop: settings };
+    var f = { '': home, orders: orders, buy: window.Office.buy, books: window.Office.books, bot: window.Office.bot, team: Net.on ? window.Office.team : Shop.notFound, log: Net.on ? window.Office.log : Shop.notFound, drive: Net.on ? window.DriveBox.page : Shop.notFound, chat: Net.on ? chatPage : Shop.notFound, line: linePage, products: products, analysis: analysis, missing: missingPage, customers: customers, brand: brand, shop: settings };
     return Object.prototype.hasOwnProperty.call(f, sub) ? f[sub]() : Shop.notFound();
   }
   function headline(title, sub, tools) { return '<header class="ah"><div><h1 tabindex="-1">' + title + '</h1>' + (sub ? '<p class="muted">' + sub + '</p>' : '') + '</div>' + (tools ? '<div class="tl">' + tools + '</div>' : '') + '</header>'; }
@@ -48,6 +48,11 @@ window.Admin = (function () {
     var now = {}; S.products(true).forEach(function (p) { p.variants.forEach(function (v) { if (v.cost != null && v.cost !== '') now[p.id + '/' + v.id] = +v.cost; }); });
     return list.map(function (o) { return Object.assign({}, o, { items: o.items.map(function (i) { var c = now[i.pid + '/' + i.vid]; return i.cost != null || c == null ? i : Object.assign({}, i, { cost: c }); }) }); });
   }
+
+  // ส่งเข้า Google ไม่ครบ เตือนเจ้าของในหน้าที่เปิดบ่อย กดไปดูสาเหตุและส่งใหม่ได้
+  function driveNote() { var e = Net.drive().err; return e ? '<p class="note warn"><a href="#admin-drive">' + (e.n ? 'ยังมีสลิป ' + e.n + ' ใบที่ยังไม่ได้เก็บเข้า Google Drive' : 'สลิปหรือบัญชียังไม่เข้า Google') + ' กดเพื่อส่งใหม่</a></p>' : ''; }
+
+  function inDrive() { return Net.drive().on ? ' ส่วนสลิปและแถวในไฟล์บัญชีที่เข้า Google แล้วยังอยู่ ถ้าจะลบต้องลบใน Google Drive เอง' : ''; }
 
   // ---------- ภาพรวม ----------
   function dayKey(d) { return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
@@ -99,7 +104,7 @@ window.Admin = (function () {
     ok.forEach(function (o) { o.items.forEach(function (i) { var x = sold[i.pid] || (sold[i.pid] = { i: i, q: 0, s: 0 }); x.q += i.qty; x.s += i.qty * i.price; }); });
     var best = Object.keys(sold).map(function (k) { return sold[k]; }).sort(function (x, y) { return y.s - x.s; }).slice(0, 8);
     var miss = t.n - t.known, lack = miss ? 'ยังไม่รวม ' + miss + ' คำสั่งซื้อที่ไม่มีต้นทุน' : '', alert = [wait && ['orders', 'คำสั่งซื้อใหม่ ' + wait + ' รายการ', 'orders'], talk && ['chat', 'ข้อความรอตอบ ' + talk + ' คน', 'chat'], buy && ['buy', 'รอสั่งต้นทาง ' + buy + ' คำสั่งซื้อ', 'buy']].filter(function (x) { return x && Net.can(x[2]); });
-    var html = headline('แดชบอร์ด', 'ภาพรวมรายได้ ต้นทุน กำไร ' + (counts() ? 'และสต็อกสินค้า' : 'และของที่ต้องสั่งจากร้านต้นทาง'), Net.can('orders') ? '<a class="btn sm ghost" href="#admin-orders">ดูคำสั่งซื้อทั้งหมด ' + icon('next', 18) + '</a>' : '') + oldValues() +
+    var html = headline('แดชบอร์ด', 'ภาพรวมรายได้ ต้นทุน กำไร ' + (counts() ? 'และสต็อกสินค้า' : 'และของที่ต้องสั่งจากร้านต้นทาง'), Net.can('orders') ? '<a class="btn sm ghost" href="#admin-orders">ดูคำสั่งซื้อทั้งหมด ' + icon('next', 18) + '</a>' : '') + oldValues() + driveNote() +
       (alert.length ? '<p class="note warn">' + alert.map(function (x) { return '<a href="#admin-' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</p>' : '') +
       (sample ? '<p class="note">ตัวเลขด้านล่างรวมคำสั่งซื้อตัวอย่างอยู่ <button type="button" class="link" data-act="unsample">ลบคำสั่งซื้อตัวอย่าง</button></p>' : '') +
       '<div class="tiles">' + tile('รายได้รวม', bt(t.rev), t.n + ' คำสั่งซื้อ' + (part ? ' เดือนนี้และเดือนก่อน' : ''), 'accent') + tile('ต้นทุนสินค้า', bt(t.cost), lack || 'ต้นทุนที่ขายออกไป') + tile('กำไรสุทธิ', bt(t.profit), lack || (t.rev ? 'อัตรากำไร ' + (t.profit / t.rev * 100).toFixed(0) + '%' : 'ยังไม่มีการขาย'), 'profit') + (counts() ? tile('มูลค่าสต็อก (ราคาขาย)', bt(st.worth), 'ต้นทุนสต็อก ' + bt(st.cost), 'dark') + tile('ชิ้นในสต็อก', baht(st.pieces), st.kinds ? st.kinds + ' แบบที่นับจำนวน' : 'ยังไม่ได้ใส่จำนวนสินค้า') + tile('รอสั่งต้นทาง', buy + ' ใบ', 'รวมสั่งในรอบถัดไป') + tile('สินค้าใกล้หมด', st.low.length + ' รายการ', 'เหลือ ≤ 3 ชิ้น', st.low.length ? 'accent' : '') + tile('กำไรเฉลี่ย/ออเดอร์', t.known ? bt(Math.round(t.profit / t.known)) : bt(0), 'ต่อคำสั่งซื้อ') :
@@ -143,7 +148,7 @@ window.Admin = (function () {
   function addressOf(o) { return o.fulfil === 'pickup' ? 'รับสินค้าที่ร้าน' : S.addressText(o.address); }
   function orders() {
     var all = S.orders();
-    return { title: 'คำสั่งซื้อ', html: headline('คำสั่งซื้อ', '<span id="osum"></span>', btn('csv', 'ดาวน์โหลดคำสั่งซื้อ (Excel)', 'copy', 'ghost') + btn('import', 'นำเข้าจากแชท', 'copy', 'ghost') + (Net.can('dash') ? '<a class="btn sm ghost" href="#admin">← แดชบอร์ด</a>' : '')) +
+    return { title: 'คำสั่งซื้อ', html: headline('คำสั่งซื้อ', '<span id="osum"></span>', btn('csv', 'ดาวน์โหลดคำสั่งซื้อ (Excel)', 'copy', 'ghost') + btn('import', 'นำเข้าจากแชท', 'copy', 'ghost') + (Net.can('dash') ? '<a class="btn sm ghost" href="#admin">← แดชบอร์ด</a>' : '')) + driveNote() +
       '<section class="pn"><div class="flt"><div><label class="vh" for="oq">ค้นหาคำสั่งซื้อ</label><input type="search" id="oq" placeholder="ค้นหาลูกค้า: ชื่อ เบอร์โทร หรือเลขคำสั่งซื้อ" value="' + esc(of.q) + '" autocomplete="off"></div><div><label class="vh" for="os">สถานะ</label><select id="os"><option value="">ทุกสถานะ</option><option value="slip"' + (of.s === 'slip' ? ' selected' : '') + '>รอร้านตรวจเงินเข้า (' + all.filter(S.checking).length + ')</option>' + S.STATUS.map(function (s) { return '<option value="' + s.id + '"' + (of.s === s.id ? ' selected' : '') + '>' + s.label + ' (' + all.filter(function (o) { return o.status === s.id; }).length + ')</option>'; }).join('') + '</select></div>' + (Net.can('settings') ? '<a class="btn sm ghost" href="#admin-shop">ตั้งค่าค่าจัดส่ง</a>' : '') + '</div><div id="ol"></div></section>',
       after: function (root) {
         var q = root.querySelector('#oq'), sel = root.querySelector('#os'), out = root.querySelector('#ol');
@@ -179,7 +184,7 @@ window.Admin = (function () {
     var o = S.updateOrder(id, Object.assign({ status: to }, more)); if (!o) return false; U.toast(icon('check') + '<span>' + esc(id) + ' ' + esc(S.orderLabel(o)) + '</span>', 2200); return true;
   }
   function act2(act, text, id, cls) { return '<button type="button" class="btn sm ' + (cls || '') + '" data-act="' + act + '" data-id="' + id + '">' + text + '</button>'; }
-  function dropOrder(o, done) { U.confirm({ title: 'ลบคำสั่งซื้อนี้', text: o.id + ' ของ ' + o.customer.name + ' จะถูกลบและกู้คืนไม่ได้ หากเพียงต้องการยกเลิก ให้เปลี่ยนสถานะเป็นยกเลิกแทน', yes: 'ลบคำสั่งซื้อ', danger: true }).then(function (y) { if (y) { S.removeOrders([o.id]); done(); } }); }
+  function dropOrder(o, done) { U.confirm({ title: 'ลบคำสั่งซื้อนี้', text: o.id + ' ของ ' + o.customer.name + ' จะถูกลบและกู้คืนไม่ได้ หากเพียงต้องการยกเลิก ให้เปลี่ยนสถานะเป็นยกเลิกแทน' + inDrive(), yes: 'ลบคำสั่งซื้อ', danger: true }).then(function (y) { if (y) { S.removeOrders([o.id]); done(); } }); }
 
   // ---------- พิมพ์ใบจัดส่งและใบเสร็จ ----------
   // วางเอกสารไว้ในหน้าเดิมแล้วสั่งพิมพ์ ส่วนอื่นของหน้าซ่อนด้วย @media print
@@ -612,7 +617,7 @@ window.Admin = (function () {
     function kill(c, cls) { return Net.can('owner') && !mine[c.k] ? '<button type="button" class="btn sm danger ' + cls + '" data-act="gdel" data-k="' + esc(c.k) + '" aria-label="ลบ ' + esc(c.name) + '">ลบ</button>' : ''; }
     function dropGuest(c) {
       var l = c.all.slice(0, 8).map(function (o) { return o.id + ' วันที่ ' + U.date(o.at) + ' ' + bt(o.total) + ' (' + S.orderLabel(o) + ')'; }).join(', ') + (c.all.length > 8 ? ' และอีก ' + (c.all.length - 8) + ' รายการ' : '');
-      U.confirm({ title: 'ลบลูกค้า ' + c.name, text: 'เบอร์ ' + phoneText(c.phone) + ' จะถูกลบพร้อมคำสั่งซื้อ ' + c.all.length + ' รายการ: ' + l + ' ลบแล้วกู้คืนไม่ได้', yes: 'ลบลูกค้าและคำสั่งซื้อ', danger: true }).then(function (y) { if (y) { S.removeOrders(c.all.map(function (o) { return o.id; })); if (gone(c)) S.memberRemove(gone(c).id); again(); } });
+      U.confirm({ title: 'ลบลูกค้า ' + c.name, text: 'เบอร์ ' + phoneText(c.phone) + ' จะถูกลบพร้อมคำสั่งซื้อ ' + c.all.length + ' รายการ: ' + l + ' ลบแล้วกู้คืนไม่ได้' + inDrive(), yes: 'ลบลูกค้าและคำสั่งซื้อ', danger: true }).then(function (y) { if (y) { S.removeOrders(c.all.map(function (o) { return o.id; })); if (gone(c)) S.memberRemove(gone(c).id); again(); } });
     }
     function has(c) { return Object.keys(c.got).map(function (k) { return k + ' ×' + c.got[k]; }).join(', '); }
     return { title: 'สรุปลูกค้า', html: headline('สรุปลูกค้า', 'ใครซื้ออะไรบ้าง และยอดซื้อต่อคน ไม่นับคำสั่งซื้อที่ยกเลิก', list.length ? btn('csv', 'ดาวน์โหลดเป็น Excel', 'copy', 'ghost') : '') +

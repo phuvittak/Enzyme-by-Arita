@@ -184,7 +184,7 @@ window.Member = (function () {
     return { title: 'ความเป็นส่วนตัว', html: '<section class="wrap band"><div class="sgc" style="max-width:680px"><h1 tabindex="-1">ความเป็นส่วนตัว</h1>' + [
       ['ข้อมูลที่ร้านเก็บ', 'คำนำหน้า ชื่อ นามสกุล เบอร์โทรศัพท์ ที่อยู่จัดส่ง รายการสั่งซื้อ ข้อความหรือรูปที่ส่งในแชท และสลิปการโอนที่แนบ สมาชิกมีอีเมลและชื่อผู้ใช้ และใส่รูปโปรไฟล์ได้ รหัสผ่านเก็บแบบเข้ารหัส ร้านเปิดดูไม่ได้'],
       ['เวลาที่เข้าเว็บ', 'ร้านเห็นวันเวลาที่สมาชิกสมัคร และเห็นว่าสมาชิกกำลังเปิดเว็บอยู่หรือเพิ่งออกไปภายในหนึ่งชั่วโมง ไม่เก็บว่าดูหน้าไหน'],
-      ['ใช้ทำอะไร', 'ใช้จัดส่งสินค้า ตอบคำถาม และติดต่อเรื่องคำสั่งซื้อ สลิปใช้ตรวจเงินเข้า อีเมลใช้ยืนยันตัวและส่งลิงก์ตั้งรหัสผ่านใหม่ ร้านไม่ขายข้อมูลให้ผู้อื่น และส่งชื่อ เบอร์ ที่อยู่ให้บริษัทขนส่งเท่าที่จำเป็น'],
+      ['ใช้ทำอะไร', 'ใช้จัดส่งสินค้า ตอบคำถาม และติดต่อเรื่องคำสั่งซื้อ สลิปใช้ตรวจเงินเข้า อีเมลใช้ยืนยันตัวและส่งลิงก์ตั้งรหัสผ่านใหม่ ร้านอาจเก็บสำเนาสลิปและบัญชีการขายไว้ใน Google Drive ของร้าน ร้านไม่ขายข้อมูลให้ผู้อื่น และส่งชื่อ เบอร์ ที่อยู่ให้บริษัทขนส่งเท่าที่จำเป็น'],
       ['เข้าสู่ระบบด้วย Google', 'ร้านได้รับเฉพาะชื่อและอีเมลจาก Google ไม่เห็นรหัสผ่านและไม่เข้าถึงข้อมูลอื่นในบัญชี'],
       ['ขอดูหรือลบข้อมูล', 'ลบบัญชีได้เองที่หน้าบัญชีของฉัน ส่วนคำสั่งซื้อและแชท แจ้งร้านให้ลบได้' + (b.phone ? ' ทางแชทหรือโทร ' + b.phone : ' ทางแชท')]
     ].map(function (x) { return '<h2 style="font-size:23px;margin:26px 0 4px">' + x[0] + '</h2><p>' + U.th(x[1]) + '</p>'; }).join('') + '</div></section>' };
@@ -194,6 +194,6 @@ window.Member = (function () {
   // บอกร้านว่ากำลังเปิดเว็บอยู่ นาทีละครั้งเฉพาะแท็บที่กำลังดู หลายแท็บนับเป็นครั้งเดียว
   function here() { if (!live || document.hidden || !me() || Math.abs(Date.now() - S.get('hereAt', 0)) < 50000) return; S.set('hereAt', Date.now()); Net.member({ op: 'here' }).catch(function () {}); }
   if (live) { setTimeout(here, 1500); setInterval(here, 60000); document.addEventListener('visibilitychange', here); }
-  return { newMail: newMail, needed: needed, expired: function () { S.drop('member'); window.App.brandChanged(); }, me: me, full: full, button: button, login: login, register: register, forgot: forgot, reset: reset, same: same, pick: pick,
+  return { gsi: script, newMail: newMail, needed: needed, expired: function () { S.drop('member'); window.App.brandChanged(); }, me: me, full: full, button: button, login: login, register: register, forgot: forgot, reset: reset, same: same, pick: pick,
     kit: { live: live, ask: ask, why: why, keep: keep, forget: forget, face: face, phone: phone, digits: digits, photoBox: photoBox, wirePhoto: wirePhoto, savePhoto: savePhoto, TITLES: TITLES, f: f, pass: pass, form: form, wire: wire, check: check, WHY: WHY, googleBox: googleBox, wireGoogle: wireGoogle }, privacy: privacy, orders: orders, placed: placed };
 })();

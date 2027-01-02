@@ -95,7 +95,7 @@ window.Net = (function () {
   function newest(a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; }
   function adopt(r) {
     Object.assign(files, r.orders); var list = []; Object.keys(files).forEach(function (f) { list = list.concat(files[f]); });
-    shop = r.shop || shop; talks = r.chat || talks; if (r.lines !== undefined) lines = r.lines; people = r.members || people; ledger = r.book || ledger; me = r.me || me; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: mixed(), members: people, book: ledger }));
+    shop = r.shop || shop; talks = r.chat || talks; if (r.lines !== undefined) lines = r.lines; people = r.members || people; ledger = r.book || ledger; gd = r.gd || gd; me = r.me || me; S.enter(Object.assign({}, shop, { orders: list.sort(newest), chat: mixed(), members: people, book: ledger }));
   }
   // แชท LINE: ถามเลขเวอร์ชันแยกจากข้อมูลร้าน (CDN ตอบแทน) เปิดกล่องข้อความอยู่ถามทุก 7 วินาที หน้าอื่นทุก 21 วินาที null = ยังไม่ได้เชื่อม LINE
   var lines = null, lineV = 0, turn = 0;
@@ -116,7 +116,9 @@ window.Net = (function () {
       });
     }).catch(function () {});
   }
-  var shop = {}, talks = [], people = [], ledger = {}, me = null, noted = false;
+  var shop = {}, talks = [], people = [], ledger = {}, me = null, noted = false, gd = {};
+  // การเก็บสลิปและบัญชีเข้า Google: { on, err } เห็นเฉพาะเจ้าของ
+  function drive(v) { if (v) gd = { on: v.on, err: v.err }; return gd; }
   function load() {
     return admin({ op: 'load', all: all || undefined, notes: !noted }).then(function (r) {
       if (r.notes) { window.OWNER_NOTES = r.notes.notes; window.OWNER_ASK = r.notes.ask; } noted = true; files = {}; adopt(r); loaded = r.now || 0; return r;
@@ -128,7 +130,7 @@ window.Net = (function () {
   // สิทธิ์ของคนที่เข้าหลังบ้านอยู่ หน้าตัวอย่างที่ไม่มีเซิร์ฟเวอร์เห็นได้ทุกหน้า
   function can(k) { return !on || !me || me.owner || (k !== 'owner' && me.can.indexOf(k) > -1); }
   function who() { return !on || !me ? { owner: true, name: '' } : me; }
-  function staff(b) { return admin(b); }
+  function staff(b, wait) { return admin(b, wait); }
   // ทำคำสั่งหลังบ้านที่เปลี่ยนคำสั่งซื้อ แล้ววาดหน้าใหม่ด้วยข้อมูลที่ได้กลับมา
   function pull(b) { return admin(b, 30000).then(function (r) { adopt(r); redraw(); return r; }); }
   document.addEventListener('click', function (e) { if (e.target.closest('[data-leave]')) { if (pending()) U.toast('<span>กำลังบันทึกอยู่ กรุณารอสักครู่</span>'); else leave(); } });
@@ -219,5 +221,5 @@ window.Net = (function () {
       } });
   }
 
-  return { line: line, lineOn: lineOn, lineStart: lineStart, slip: slip, savedQr: savedQr, pull: pull, latest: latest, can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, byPhone: byPhone, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { line: line, lineOn: lineOn, lineStart: lineStart, slip: slip, savedQr: savedQr, pull: pull, latest: latest, can: can, who: who, drive: drive, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, byPhone: byPhone, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

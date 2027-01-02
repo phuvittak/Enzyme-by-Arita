@@ -1,6 +1,7 @@
 // รับคำสั่งซื้อและสลิป ใช้ชุดเดียวกันทั้งหน้าเว็บ (api/order.js, api/slip.js) และแชท LINE (server/line.js)
 // คิดราคาใหม่จากราคาในร้านเสมอ ไม่เชื่อราคาที่ส่งมา
 import { read, update } from './db.js';
+import { later } from './drive.js';
 import { dropImage, keepImage } from './images.js';
 import { entry, orderName, put } from './log.js';
 import { fileOf, months, open, plain, publicShop, thai } from './logic.js';
@@ -77,7 +78,7 @@ export async function attachSlip(file, mine, img) {
   };
   const first = find(await read(file)), sc = await check(img, file, first), name = await keepImage(img, 5e5, true); let old = '', out;
   try { await update(file, (d) => { const o = find(d); if (sc.key && d.refs && d.refs[sc.key] && d.refs[sc.key] !== o.id) throw new Stop(409, 'slip-used'); old = o.slip || ''; delete o.hold; o.slip = name; o.slipAt = new Date().toISOString(); o.slipN = (o.slipN || 0) + 1; d.slips = (d.slips || 0) + 1; settle(d, o, sc); out = o; return d; }); } catch (e) { await dropImage(name); throw e; }
-  if (old) await dropImage(old); await purge('tick'); return out;
+  if (old) await dropImage(old); await purge('tick'); if (out.status === 'paid') await later([file]); return out;
 }
 // ลูกค้ากดบันทึกรูป QR: จำครั้งแรกครั้งเดียว เวลาที่ใช้ตัดสินสลิปคือเวลาที่ออก QR (o.at) ซึ่งมาก่อนเสมอ
 export async function savedQr(file, mine) {
@@ -87,6 +88,6 @@ export async function savedQr(file, mine) {
 export async function askAgain(id) {
   const file = fileOf(id), o = file && ((await read(file)) || { list: [] }).list.find((x) => x.id === id); if (!o || !o.sc || !o.sc.qr) throw new Stop(404, 'gone');
   const r = await ask(o.sc.qr, o, open(await read('shop')).S.brand().pay); if (!r) throw new Stop(409, 'slip-off');
-  const d = await update(file, (d) => { const x = d.list.find((y) => y.id === id); if (!x || !x.sc || x.sc.qr !== o.sc.qr) return; const flags = [...r.flags, ...(r.stop ? [r.stop] : [])]; settle(d, x, { ...x.sc, svc: r.svc, flags, paid: !flags.length && !!r.svc.at }); return d; });
-  await purge('tick'); return d;
+  let paid = false; const d = await update(file, (d) => { const x = d.list.find((y) => y.id === id); if (!x || !x.sc || x.sc.qr !== o.sc.qr) return; const flags = [...r.flags, ...(r.stop ? [r.stop] : [])]; settle(d, x, { ...x.sc, svc: r.svc, flags, paid: !flags.length && !!r.svc.at }); paid = x.status === 'paid'; return d; });
+  await purge('tick'); if (paid) await later([file]); return d;
 }

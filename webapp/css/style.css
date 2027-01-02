@@ -269,7 +269,7 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
 
 /* เข้าสู่ระบบหลังบ้าน และค้นหาคำสั่งซื้อ */
 .gate { max-width: 420px; margin: 0 auto; } .gate .lead2 { margin: 6px 0 20px; } .gate .box { margin: 0; }
-.tkf { max-width: 640px; margin: 44px 0 0; padding-top: 28px; border-top: 1px solid var(--rule); } .tkf h2 { font-size: 23px; } .tkf .grid2 { margin: 14px 0; } .tkf .err { margin-top: 10px; }
+.trk { max-width: 640px; margin: 44px 0 0; padding-top: 28px; border-top: 1px solid var(--rule); } .trk h2 { font-size: 23px; } .trk .grid2 { margin: 14px 0; } .trk .err { margin-top: 10px; }
 
 /* ข้อความถึงร้านในเว็บ */
 .talk { display: grid; gap: 10px; margin: 0 0 18px; } .talk:empty { display: none; } .talk li { max-width: 84%; } .talk p { padding: 9px 14px; border-radius: 12px; background: var(--tint); overflow-wrap: anywhere; } .talk small { display: block; padding: 2px 6px 0; font-size: 14px; color: var(--muted); }
@@ -363,7 +363,7 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
 .mlx h3 { font-size: 19px; margin-bottom: 6px; } .mlx form { display: grid; gap: 12px; border-top: 1px solid var(--rule); padding-top: 16px; } .mlx form .err:empty { display: none; }
 /* โทรศัพท์: หน้าที่ต้องกรอกข้อมูล ปุ่มลอยต้องไม่บังช่อง (ยังขึ้นเมื่อร้านตอบแชทมา) */
 .tkc { display: none; margin-top: 20px; }
-@media (max-width: 720px) { body:has(.payp, .tkf, #co, .sgc) .cb:not(.open) :is(.cb-f:not(.dot), .ln-f) { display: none; } .tkc { display: flex; } }
+@media (max-width: 720px) { body:has(.payp, .trk, #co, .sgc) .cb:not(.open) :is(.cb-f:not(.dot), .ln-f) { display: none; } .tkc { display: flex; } }
 /* หัวเว็บบนโทรศัพท์อยู่บรรทัดเดียว */
 @media (max-width: 720px) { .top .logo span, .mb .sign span { white-space: nowrap; } }
 @media (min-width: 401px) and (max-width: 480px) { .mb .sign { flex-direction: column; gap: 0; padding: 0 4px; font-size: 13px; line-height: 1.3; } .top .tools { gap: 2px; } }
@@ -387,3 +387,10 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
 .qr .btn svg { width: 22px; height: 22px; margin: 0; } .payp .since { margin-top: 8px; max-width: 62ch; } .qr .btn { margin-top: 14px; } .qr .small { margin-top: 8px; } .slipb #tochat[hidden] { display: none; } .qrbig { width: 100%; max-width: 380px; margin: 14px auto 0; display: block; border: 1px solid var(--rule); }
 /* มือถือและแท็บเล็ต: แถบหัวเว็บอยู่บนจอตลอดตอนเลื่อน ต้องยึดที่ #top เพราะ .top สูงเท่ากล่องแม่จึงยึดเองไม่ได้ ท้ายเว็บเผื่อที่ให้ปุ่ม LINE และแชต */
 @media (max-width: 960px) { body:not([data-mode=admin]) #top { position: sticky; top: 0; z-index: 44; box-shadow: 0 1px 0 var(--rule); } body:has(.stick) .foot { padding-bottom: 164px; } }
+/* หน้าติดตามคำสั่งซื้อ: สถานะขึ้นก่อน ปุ่มคัดลอกติดกับเลข คัดลอกสรุปอยู่ล่างขวา */
+.btns { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; } .trk > .btn { display: flex; } .trk #tk-out { margin-top: 22px; } .trk #tk-out h3 { margin-bottom: 10px; }
+.oc { display: block; } .oc .ono { margin-top: 8px; } .oc h3.ono { font: 600 19px/1.4 var(--head); } .oce { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 20px; margin-top: 4px; } .ocs { font: 600 20px/1.5 var(--head); }
+.ono { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 10px; } .ono b { font: 600 20px/1.4 var(--head); overflow-wrap: anywhere; }
+.cpn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 12px; border: 1px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); font: 600 15px/1.3 var(--body); } .cpn:hover { background: var(--sunl); }
+.cps { display: flex; justify-content: flex-end; margin-top: 12px; } .done .way { margin: 18px 0 14px; } .done .wrap { align-items: start; } .oend .btns { margin-top: 0; }
+@media (max-width: 720px) { .trk > .btn { width: 100%; } .tkc .btn { flex: 1 1 150px; padding-inline: 12px; } }

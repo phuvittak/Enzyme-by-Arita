@@ -41,6 +41,7 @@ window.Net = (function () {
       return { orders: r.orders, changed: fresh.length + gone.length > 0 };
     });
   }
+  function byPhone(phone) { return call('api/track', { phone: phone }); }
   // ข้อความถึงร้าน: ถามคำตอบใหม่เฉพาะตอนเปิดกล่องข้อความค้างไว้
   function talkKey(make) { var k = S.get('chatKey'); if (!k && make) { var r = new Uint8Array(24); crypto.getRandomValues(r); k = btoa(String.fromCharCode.apply(null, r)).replace(/\+/g, '-').replace(/\//g, '_'); S.set('chatKey', k); } return k; }
   function heard(r) { S.set('chatLog', r.m); return r.m; }
@@ -217,5 +218,5 @@ window.Net = (function () {
       } });
   }
 
-  return { line: line, lineOn: lineOn, lineStart: lineStart, slip: slip, savedQr: savedQr, pull: pull, latest: latest, can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
+  return { line: line, lineOn: lineOn, lineStart: lineStart, slip: slip, savedQr: savedQr, pull: pull, latest: latest, can: can, who: who, staff: staff, member: member, say: say, hear: hear, listen: listen, unheard: unheard, on: on, down: down, orderId: orderId, order: order, track: track, byPhone: byPhone, follow: follow, send: send, pending: pending, gate: gate, leave: leave, changePass: changePass, older: older, all: function () { return all; }, look: look };
 })();

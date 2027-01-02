@@ -169,12 +169,21 @@ window.Store = (function () {
   // ---------- คำสั่งซื้อ ----------
   var STATUS = [
     { id: 'new', label: 'รอร้านยืนยัน' }, { id: 'paid', label: 'ชำระเงินแล้ว' }, { id: 'packing', label: 'เตรียมจัดส่ง' },
-    { id: 'shipped', label: 'จัดส่งแล้ว' }, { id: 'done', label: 'สำเร็จ' }, { id: 'cancel', label: 'ยกเลิก' }
+    { id: 'shipped', label: 'จัดส่งแล้ว' }, { id: 'done', label: 'ส่งสำเร็จ' }, { id: 'cancel', label: 'ยกเลิก' }
   ];
   // โอนแล้วแนบสลิป แต่ร้านยังไม่ได้ตรวจเงินเข้า ยังเป็นสถานะ new อยู่
   function checking(o) { return o.status === 'new' && !!o.slip; }
   // hold = ยังไม่ได้โอน มีแต่ลูกค้าที่เห็น
-  function orderLabel(o) { return o.hold && o.status === 'new' ? 'รอชำระเงิน' : checking(o) ? 'รอร้านตรวจเงินเข้า' : statusLabel(o.status); }
+  function orderLabel(o) { return o.hold && o.status === 'new' ? 'รอชำระเงิน' : checking(o) ? 'รอร้านตรวจเงินเข้า' : stepLabel(o, o.status); }
+  function stepLabel(o, id) { return o.fulfil === 'pickup' && { packing: 'เตรียมสินค้า', done: 'รับสินค้าแล้ว' }[id] || statusLabel(id); }
+  // ขั้นของคำสั่งซื้อ เดินหน้าหรือถอยได้ทีละขั้น รับที่ร้านไม่มีขั้นจัดส่ง เก็บเงินปลายทางไม่มีขั้นรับเงินก่อน
+  function steps(o) { return ['new', 'paid', 'packing', 'shipped', 'done'].filter(function (s) { return !(s === 'shipped' && o.fulfil === 'pickup') && !(s === 'paid' && o.pay === 'cod'); }); }
+  function nextOf(o) { var l = steps(o), i = l.indexOf(o.status); return i < 0 ? o.status === 'paid' ? 'packing' : o.status === 'shipped' ? 'done' : '' : l[i + 1] || ''; }
+  function backOf(o) {
+    if (o.status === 'cancel') { var was = (o.log || []).filter(function (x) { return x.s !== 'cancel'; }).pop(); return was ? was.s : 'new'; }
+    var l = steps(o), i = l.indexOf(o.status); return i < 0 ? o.status === 'paid' ? 'new' : 'packing' : l[i - 1] || '';
+  }
+  function canStep(o, to) { return to === o.status || !!to && (to === nextOf(o) || to === backOf(o) || to === 'cancel'); }
   function statusLabel(id) { var s = STATUS.find(function (x) { return x.id === id; }); return s ? s.label : id; }
   function orders() { return get('orders', []); }
   function order(id) { return orders().find(function (o) { return o.id === id; }) || null; }
@@ -223,7 +232,8 @@ window.Store = (function () {
   function seen(id) { return ONLINE ? bought().find(function (o) { return o.id === id; }) || null : order(id); }
   // แก้คำสั่งซื้อหนึ่งรายการ คืนทิศที่ต้องปรับสต็อก: 1 คืนของ, -1 ตัดของ, 0 ไม่ต้องปรับ
   function patchOrder(o, patch) {
-    var before = o.status; Object.assign(o, patch);
+    var before = o.status; if (patch.status && !canStep(o, patch.status)) { patch = Object.assign({}, patch); delete patch.status; }
+    Object.assign(o, patch);
     if (!patch.status || patch.status === before) return 0;
     o.log.push({ s: patch.status, at: new Date().toISOString() });
     return patch.status === 'cancel' ? 1 : before === 'cancel' ? -1 : 0;
@@ -352,7 +362,7 @@ window.Store = (function () {
     brand: brand, saveBrand: owner('saveBrand', saveBrand),
     products: products, product: product, variant: variant, saveProduct: owner('saveProduct', saveProduct), resetProduct: owner('resetProduct', resetProduct), saveCosts: owner('saveCosts', saveCosts), costText: costText, costAt: costAt, stepOf: stepOf, STEPS: STEPS, hasTiers: hasTiers, ownCosts: ownCosts, undoMigrate: owner('undoMigrate', undoMigrate), readCosts: readCosts, edited: edited, priced: priced, minPrice: minPrice, stockOf: stockOf, canBuy: canBuy,
     cart: cart, setQty: setQty, addToCart: addToCart, cartCount: cartCount, cartSum: cartSum, shipFee: shipFee, payOptions: payOptions, PAY: PAY,
-    STATUS: STATUS, statusLabel: statusLabel, orderLabel: orderLabel, checking: checking, orders: orders, order: order, placeOrder: placeOrder, updateOrder: owner('updateOrder', updateOrder), removeOrders: owner('removeOrders', removeOrders), addressText: addressText, orderText: orderText, readOrderText: readOrderText, importOrder: owner('importOrder', importOrder), newId: newId, lineOf: lineOf, saveOrders: saveOrders,
+    STATUS: STATUS, statusLabel: statusLabel, orderLabel: orderLabel, stepLabel: stepLabel, steps: steps, nextOf: nextOf, backOf: backOf, canStep: canStep, checking: checking, orders: orders, order: order, placeOrder: placeOrder, updateOrder: owner('updateOrder', updateOrder), removeOrders: owner('removeOrders', removeOrders), addressText: addressText, orderText: orderText, readOrderText: readOrderText, importOrder: owner('importOrder', importOrder), newId: newId, lineOf: lineOf, saveOrders: saveOrders,
     logAsk: logAsk, publishText: publishText, exportAll: exportAll, importAll: owner('importAll', importAll), wipe: wipe
   };
 })();

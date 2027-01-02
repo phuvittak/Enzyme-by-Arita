@@ -50,7 +50,14 @@ test('สั่งซื้อ: เข้าหลังบ้าน ต้น�
   assert.equal((await call('order', { ...form(), id: 'ORD-200101-AAAA' })).status, 400);
   const t = await call('track', { list: [{ id: f.id, phone: '080-000-0001' }] }, { who: false }); assert.equal(t.orders.length, 1); assert.ok(!JSON.stringify(t).includes('cost'));
   assert.equal((await call('track', { list: [{ id: f.id, phone: '0899999999' }] })).orders.length, 0);
+  const move = async (status, x) => Object.values((await act(['updateOrder', f.id, { status, ...x }])).orders).flat().find((o) => o.id === f.id).status;
+  assert.equal(await move('shipped'), 'new'); assert.equal(await move('done'), 'new'); assert.equal(await move('paid'), 'paid'); assert.equal(await move('shipped'), 'paid'); assert.equal(await move('packing'), 'packing'); assert.equal(await move('paid'), 'paid'); assert.equal(await move('packing'), 'packing');
   await act(['updateOrder', f.id, { status: 'shipped', track: 'TH1' }]); assert.equal((await call('track', { list: [{ id: f.id, phone: '0800000001' }] })).orders[0].track, 'TH1');
+  assert.equal(await move('done'), 'done'); const log = (await admin('log')).log.filter((x) => x.k === 'order').map((x) => JSON.stringify(x)).join(); for (const w of ['เตรียมจัดส่ง', 'จัดส่งแล้ว', 'ส่งสำเร็จ', 'ย้อนสถานะคำสั่งซื้อ']) assert.ok(log.includes(w), w + log);
+  // รู้แค่เบอร์: เห็นวันที่ สินค้า ยอด สถานะ แต่ไม่เห็นชื่อ ที่อยู่ เลขพัสดุ หรือเลขเต็ม
+  const q = await call('track', { phone: '+66 80 000 0001' }, { who: false }), one = q.found.find((o) => o.at && o.total === f.total), raw = JSON.stringify(q); assert.ok(one); assert.equal(one.status, 'done'); assert.equal(one.id, f.id.slice(0, 11) + '••••');
+  for (const no of [f.id, f.customer.name, f.address.detail, 'TH1', '0800000001', 'cost', 'log']) assert.ok(!raw.includes(no), no); assert.deepEqual(Object.keys(one).sort(), ['at', 'fulfil', 'hold', 'id', 'items', 'slip', 'status', 'total']);
+  assert.deepEqual((await call('track', { phone: '0899999999' })).found, []); let s = 200; for (let i = 0; i < 20 && s === 200; i++) s = (await call('track', { phone: '0899999999' })).status; assert.equal(s, 429);
 });
 test('แก้สินค้าแล้วลูกค้าเห็น ไม่มีต้นทุนหรือจำนวนสต็อกในไฟล์ที่เปิดดูได้', async () => {
   const p = S.product('neo-sci'), vars = JSON.parse(JSON.stringify(p.variants)); vars[0].price = 777; vars[0].stock = 0;

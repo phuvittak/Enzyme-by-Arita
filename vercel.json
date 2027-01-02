@@ -7,7 +7,8 @@
   "functions": { "api/*.js": { "includeFiles": "{webapp/data/*.js,webapp/img/*.webp,webapp/img/line-menu.jpg,webapp/js/*.js,server/setup.json,node_modules/zxing-wasm/dist/reader/*.wasm,node_modules/tesseract.js-core/*-simd-lstm.wasm,node_modules/@tesseract.js-data/*/4.0.0_best_int/*}", "maxDuration": 30 } },
   "redirects": [
     { "source": "/:path((?!api/).*)", "has": [{ "type": "host", "value": "enzyme-by-arita.vercel.app" }], "destination": "https://enzymebyarita.vercel.app/:path", "permanent": false },
-    { "source": "/admin", "destination": "/#admin", "permanent": false }
+    { "source": "/admin", "destination": "/#admin", "permanent": false },
+    { "source": "/privacy", "destination": "/#privacy", "permanent": false }
   ],
   "rewrites": [
     { "source": "/data/published.js", "destination": "/api/published" },

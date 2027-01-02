@@ -22,7 +22,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (p === '/v2/bot/message/reply') { const b = JSON.parse(o.body); if (dead.has(b.replyToken)) return new Response('{"message":"Invalid reply token"}', { status: 400 }); dead.add(b.replyToken); check(b.messages); sent.push(...b.messages); if (process.env.LINE_LOG) appendFileSync(process.env.LINE_LOG, JSON.stringify(b.messages) + '\n'); return ok({}); }
   if (p === '/v2/bot/info') return ok({ basicId: '@174test', displayName: 'ร้านทดสอบ', chatMode: 'chat' });
   if (p === '/v2/bot/channel/webhook/endpoint') return ok(o.method === 'GET' ? { endpoint: 'https://shop.test/api/line', active: true } : {});
-  if (p.startsWith('/v2/bot/profile/')) return ok({ displayName: 'อุ๋ย ไลน์' });
+  if (p.startsWith('/v2/bot/profile/')) return ok({ displayName: 'อุ๋ย ไลน์', pictureUrl: p.endsWith('e') ? 'https://evil.test/a.jpg' : 'https://profile.line-scdn.net/0abc' });
   if (/^\/v2\/bot\/message\/\d+\/content$/.test(p)) return new Response(slipImage, { status: 200 });
   if (p === '/v2/bot/richmenu' && o.method === 'POST') { const m = JSON.parse(o.body); assert.equal(m.areas.length, 8); assert.equal(m.areas.reduce((n, a) => n + a.bounds.width * a.bounds.height, 0), m.size.width * m.size.height, 'ปุ่มเต็มภาพไม่ทับกัน'); assert.ok(m.chatBarText.length <= 14); return ok({ richMenuId: 'richmenu-' + ++menus }); }
   if (p === '/v2/bot/message/push') { const b = JSON.parse(o.body); if (pushFail) return new Response(pushFail[1], { status: pushFail[0] }); check(b.messages); pushed.push({ ...b, key: o.headers['X-Line-Retry-Key'] }); return ok({}); }
@@ -134,6 +134,8 @@ test('ถามระหว่างสั่งซื้อ ตอบแล้�
   assert.match((await type('ของถึงไหนแล้ว', 'U' + 'a'.repeat(32)))[0].altText, /ยังไม่มีคำสั่งซื้อจากแชทนี้/);
 });
 test('คุยกับแอดมินแล้วบอทเงียบ กดเมนูแล้วกลับมา เฉพาะสมาชิกพาไปเว็บ', async () => {
+  for (const [i, v] of ['ขอคุยกับแอดมินค่ะ', 'อยากติดต่อเจ้าหน้าที่ครับ', 'คุยกับแอดมินได้ไหมคะ', 'ขอแอดมินหน่อยค่ะ'].entries()) assert.match((await type(v, 'U' + String(i + 1).repeat(4) + 'e'.repeat(28)))[0].text, /แอดมินจะตอบกลับที่นี่/, v);
+  assert.ok((await admin('lines')).lines.filter((t) => t.m.some((m) => /เจ้าหน้าที่ครับ/.test(m.t))).every((t) => t.wait === 1 && t.hold && t.face === ''), 'พิมพ์ขอแอดมินขึ้นรอตอบในหลังบ้าน และไม่รับรูปที่ไม่ได้อยู่กับ LINE');
   assert.match((await tap('talk'))[0].text, /แอดมินจะตอบกลับ/); assert.equal((await type('สนใจตัวแทน')).length, 0); assert.equal((await type('เมนู'))[1].type, 'flex');
   await act(['saveBrand', { membersOnly: true }]); await tap('add|chimi-ok|1|1'); assert.ok(all(await tap('go')).includes('เฉพาะสมาชิก')); await act(['saveBrand', { membersOnly: false }]);
   await act(['saveBrand', { pickup: { on: true, place: 'หน้าร้าน' }, pay: { bank: { on: true, bank: 'กสิกรไทย', no: '123-4-56789-0', name: 'ร้าน' } } }]); let r = await tap('go'); assert.ok(datas(r).includes('pay|bank'), all(r)); r = await tap('pay|bank'); r = await tap(datas(r).find((d) => d.startsWith('ok|'))); assert.ok(all(r).includes('123-4-56789-0') && !r.some((m) => m.type === 'image'));
@@ -146,7 +148,7 @@ test('ดูตะกร้า: ว่างบอกว่ายังไม่
 });
 test('กล่องข้อความ: เห็นแชท LINE แอดมินตอบจากเว็บ ระบบเงียบจนปิดแชท', async () => {
   const D = 'U' + 'd'.repeat(32), mine = 'line-' + createHash('sha256').update(D).digest('hex').slice(0, 32), chat = async () => (await admin('lines')).lines.find((t) => t.k === mine), key = () => crypto.randomUUID();
-  await type('ราคา K5-2 เท่าไหร่', D); let t = await chat(); assert.deepEqual([t.src, t.name, t.wait, t.hold, t.m.map((m) => m.w)], ['line', 'อุ๋ย ไลน์', 0, false, ['c', 'b']]); assert.ok(!all(await admin('load')).includes(D), 'ไอดี LINE ของลูกค้าไม่ไปหน้าเว็บ');
+  await type('ราคา K5-2 เท่าไหร่', D); let t = await chat(); assert.deepEqual([t.src, t.name, t.wait, t.hold, t.m.map((m) => m.w)], ['line', 'อุ๋ย ไลน์', 0, false, ['c', 'b']]); assert.equal(t.face, 'https://profile.line-scdn.net/0abc', 'มีรูปโปรไฟล์ในรายชื่อแชท'); assert.ok(!all(await admin('load')).includes(D), 'ไอดี LINE ของลูกค้าไม่ไปหน้าเว็บ');
   await tap('talk', D); await type('ขอใบกำกับภาษีค่ะ', D); t = await chat(); assert.deepEqual([t.wait, t.hold, t.m.at(-1).n], [2, true, 1]); assert.match(t.m.at(-3).t, /^กด คุยกับแอดมิน/);
   sent.length = pushed.length = 0; let r = await admin('lineSay', { k: t.k, text: 'ได้ค่ะ ส่งชื่อบริษัทมาได้เลย', id: key() }); assert.deepEqual([r.free, r.t.wait, r.t.hold, r.t.m.at(-1).w], [true, 0, true, 's'], all(r)); assert.equal(sent[0].text, 'ได้ค่ะ ส่งชื่อบริษัทมาได้เลย'); assert.equal(pushed.length, 0, 'ตอบทันทีไม่นับโควตา');
   const id = key(); r = await admin('lineSay', { k: t.k, text: 'รออยู่นะคะ', id }); assert.equal(r.free, false); await admin('lineSay', { k: t.k, text: 'รออยู่นะคะ', id }); assert.deepEqual(pushed.map((p) => [p.to, p.messages[0].text, p.key]), [[D, 'รออยู่นะคะ', id]], 'กดซ้ำไม่ส่งซ้ำ');

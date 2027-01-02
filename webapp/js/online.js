@@ -110,7 +110,7 @@ window.Net = (function () {
       if (v === lineV) return; return admin({ op: 'lines' }).then(function (r) {
         lineV = v; if (!r.lines) return; var told = waiting(), was = JSON.stringify(lines); lines = r.lines; if (JSON.stringify(lines) === was) return;
         S.set('chat', S.chats().filter(function (t) { return t.src !== 'line'; }).concat(lines).sort(newest));
-        if (waiting() > told) { bell(); note(icon('chat') + '<span>มีข้อความใหม่จากลูกค้าใน LINE</span>', 9000); }
+        if (waiting() > told) { bell(); if (!here) note(icon('chat') + '<span>มีข้อความใหม่จากลูกค้าใน LINE</span>', 9000); }
         if (location.hash === '#admin-chat') { window.dispatchEvent(new CustomEvent('talk')); window.App.brandChanged(); } else if (typing() || pending()) window.App.brandChanged(); else redraw();
       });
     }).catch(function () {});
@@ -147,8 +147,9 @@ window.Net = (function () {
       if (v === version || pending()) return; var had = {}, slips = {}, told = waiting(); S.orders().forEach(function (o) { had[o.id] = 1; if (o.slip) slips[o.slip] = 1; });
       return load().then(function () {
         version = v; var fresh = S.orders().filter(function (o) { return !had[o.id] && o.web; });
-        if (typing()) window.App.brandChanged(); else redraw();
-        if (!fresh.length && waiting() > told) { bell(); note(icon('chat') + '<span>มีข้อความใหม่จากลูกค้า</span>', 9000); window.dispatchEvent(new CustomEvent('talk')); }
+        var box = location.hash === '#admin-chat'; if (box) window.dispatchEvent(new CustomEvent('talk')); // กล่องข้อความวาดตัวเองใหม่เฉพาะส่วนที่เปลี่ยน แชทที่เปิดอยู่จึงไม่กระตุก
+        if (box || typing()) window.App.brandChanged(); else redraw();
+        if (!fresh.length && waiting() > told) { bell(); if (!box) note(icon('chat') + '<span>มีข้อความใหม่จากลูกค้า</span>', 9000); }
         var paid = S.orders().filter(function (o) { return S.checking(o) && !slips[o.slip]; });
         if (paid.length && !fresh.length) { bell(); note(icon('bill') + '<span>ลูกค้าแนบสลิปแล้ว ' + (paid.length > 1 ? paid.length + ' รายการ' : esc(paid[0].customer.name) + ' ' + U.baht(paid[0].total) + ' บาท') + ' กรุณาตรวจเงินเข้า</span>', 9000); }
         if (fresh.length) { bell(); note(icon('bill') + '<span>คำสั่งซื้อใหม่ ' + (fresh.length > 1 ? fresh.length + ' รายการ' : esc(fresh[0].customer.name) + ' ' + U.baht(fresh[0].total) + ' บาท') + '</span>', 9000); }

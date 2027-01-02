@@ -52,6 +52,7 @@ window.UI = (function () {
     todo: '<circle cx="12" cy="12" r="8.500"/>', okay: '<circle cx="12" cy="12" r="8.500"/><path d="m8 12.300 2.800 2.800L16 9.500"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.4-4.300 3.300-6.500 7.500-6.500s7.100 2.200 7.500 6.500"/>', grid: '<path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/>',
     down: '<path d="M12 4v11m0 0 4.500-4.500M12 15l-4.500-4.500M4.500 19.500h15"/>',
+    send: '<path d="M20 4 10.500 13.500M20 4l-6 16-3.500-6.500L4 10z"/>', more: '<path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3.200"/>',
     camera: '<path d="M4 8h4l1.500-2.500h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.300"/>', back: '<path d="M10 6 4 12l6 6M4 12h16"/>', store: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6"/>'
   };
   function icon(n, size) { return '<svg class="i" width="' + (size || 22) + '" height="' + (size || 22) + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (P[n] || '') + '</svg>'; }

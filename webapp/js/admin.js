@@ -405,66 +405,125 @@ window.Admin = (function () {
   }
 
   // ---------- กล่องข้อความ ----------
-  // แชทจากเว็บและ LINE อยู่หน้าเดียวกัน ซ้ายรายชื่อแบ่งตามว่าใครรอใคร ขวาบทสนทนา ข้อความที่พิมพ์ค้างไว้เก็บแยกตามลูกค้า หน้าโหลดใหม่ก็ไม่หาย
-  // แชท LINE ส่งผ่าน server/line-desk.js ส่งสำเร็จแล้วจึงขึ้นในบทสนทนา แชทเว็บบันทึกแบบเดียวกับข้อมูลร้านอื่น
-  var cb = { k: '', src: '', q: '', d: {}, id: {}, pic: {}, rest: null, err: '' }, LINEAPP = 'https://chat.line.biz/';
-  var PILE = [['wait', 'รอแอดมินตอบ'], ['us', 'แอดมินดูแลอยู่'], ['bot', 'ระบบตอบเอง'], ['done', 'ปิดแล้ว']];
+  // หน้าตาแบบแอป LINE (Aunk ขอ 2 ม.ค. 2570): หน้าแรกเป็นรายชื่อ แยกทั้งหมด LINE เว็บ กดแล้วเปิดแชท มือถือเปิดเต็มจอ คอมพิวเตอร์อยู่ข้างกัน
+  // แชท LINE ส่งผ่าน server/line-desk.js ส่งสำเร็จแล้วจึงขึ้นในบทสนทนา แชทเว็บบันทึกแบบเดียวกับข้อมูลร้านอื่น ข้อความที่พิมพ์ค้างไว้เก็บแยกตามลูกค้า
+  var cb = { k: '', src: '', q: '', d: {}, id: {}, pic: {}, bad: {}, rest: null, err: '' }, LINEAPP = 'https://chat.line.biz/', SMALL = window.matchMedia('(max-width: 960px)');
   var NOSEND = { 'line-quota': 'ส่งไม่ได้ ข้อความฟรีของ LINE เดือนนี้หมดแล้ว กรุณาตอบในแอป LINE Official Account', 'line-off': 'ยังไม่ได้เชื่อม LINE กับเว็บ', 'line-auth': 'LINE ไม่รับรหัสที่บันทึกไว้ เชื่อมต่อใหม่ได้ที่เมนูแชท LINE', gone: 'แชทนี้ไม่อยู่ในเว็บแล้ว กรุณาตอบในแอป LINE Official Account', slow: 'ส่งหลายข้อความเกินไป กรุณารอสักครู่' };
   function isLine(t) { return t.src === 'line'; }
   function whoIs(t) { return t.name || (isLine(t) ? 'ลูกค้า LINE' : 'ลูกค้าในเว็บ'); }
-  function from(t) { return '<i class="src ' + (isLine(t) ? 'inb-l' : 'inb-w') + '">' + (isLine(t) ? 'LINE' : 'เว็บ') + '</i>'; }
-  function pile(t) { return t.wait ? 'wait' : isLine(t) ? (t.hold ? 'us' : 'bot') : t.done ? 'done' : 'us'; }
+  // รูปลูกค้า: LINE ใช้รูปโปรไฟล์จาก LINE, เว็บใช้รูปของสมาชิกที่เข้าสู่ระบบอยู่ตอนทัก ไม่มีรูปใช้อักษรแรกของชื่อ
+  function faceOf(t) {
+    var u = isLine(t) ? t.face : ((t.mid && S.members().find(function (m) { return m.id === t.mid; })) || {}).photo, m = /[A-Za-z0-9\u0E01-\u0E2E]/.exec(t.name || ''), n = 0; if (u && !cb.bad[u]) return '<span class="cav"><img src="' + esc(u) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>';
+    for (var i = 0; i < t.k.length; i++) n = (n * 31 + t.k.charCodeAt(i)) % 997; return '<span class="cav n' + n % 5 + '" aria-hidden="true">' + (m ? esc(m[0].toUpperCase()) : icon('user', 26)) + '</span>';
+  }
+  var WDAY = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+  function two(n) { return ('0' + n).slice(-2); }
+  function clock(iso) { var d = new Date(iso); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function daysAgo(iso) { var a = new Date(), b = new Date(iso); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); return Math.round((a - b) / 864e5); }
+  // เวลาในรายชื่อแบบ LINE: วันนี้เป็นเวลา เมื่อวาน ชื่อวัน แล้วจึงเป็นวันที่
+  function ago(iso) { var n = daysAgo(iso), d = new Date(iso); return n < 1 ? clock(iso) : n === 1 ? 'เมื่อวาน' : n < 7 ? 'วัน' + WDAY[d.getDay()] : d.getDate() + '/' + (d.getMonth() + 1) + '/' + two((d.getFullYear() + 543) % 100); }
+  function dayLine(iso) { var n = daysAgo(iso); return n < 1 ? 'วันนี้' : n === 1 ? 'เมื่อวาน' : 'วัน' + WDAY[new Date(iso).getDay()] + 'ที่ ' + U.date(iso); }
+  function brief(x) { return (x.w === 's' ? 'ร้าน: ' : x.w === 'b' ? 'ระบบ: ' : '') + (x.t || 'ส่งรูป').replace(/\[การ์ด\] /g, '').replace(/\s+/g, ' '); }
+  // อ่านถึงไหนแล้วจำแยกในแต่ละเครื่อง เปิดหน้านี้ครั้งแรกถือว่าอ่านข้อความเก่าแล้ว ส่วนข้อความที่ยังไม่ได้ตอบขึ้นตัวเลขแดงเสมอ
+  function seenAt() { var s = S.get('inboxSeen'); if (!s) S.set('inboxSeen', s = { '*': new Date().toISOString() }); return s; }
+  function unread(t) { var s = seenAt(), a = s[t.k] > s['*'] ? s[t.k] : s['*']; return t.m.some(function (x) { return x.w === 'c' && x.at > a; }); }
+  function readIt(t) { var s = seenAt(), x = t.m[t.m.length - 1]; if (!x || document.hidden || s[t.k] >= x.at) return; var o = { '*': s['*'] }, c = {}; S.chats().forEach(function (y) { c[y.k] = 1; }); Object.keys(s).forEach(function (k) { if (c[k]) o[k] = s[k]; }); o[t.k] = x.at; S.set('inboxSeen', o); }
+  // ข้อความในแชท: ลูกค้าซ้าย ร้านและระบบขวา เวลาอยู่ข้างข้อความ ข้อความติดกันในนาทีเดียวกันแสดงเวลาครั้งเดียว
+  function talkHtml(t) {
+    var day = '', side = '', face = faceOf(t);
+    return t.m.map(function (x, i) {
+      var nx = t.m[i + 1], d = dayLine(x.at), h = d !== day ? '<li class="day"><span>' + d + '</span></li>' : '', first = h || side !== x.w, last = !nx || nx.w !== x.w || clock(nx.at) !== clock(x.at) || daysAgo(nx.at) !== daysAgo(x.at); day = d; side = x.w;
+      var say = function (s, c) { return '<p' + (c ? ' class="' + c + '"' : '') + '>' + esc(s).replace(/\n/g, '<br>') + '</p>'; }, parts = [], buf = [], flush = function () { if (buf.length) parts.push(say(buf.join('\n').trim())); buf = []; };
+      if (x.img) parts.push('<button type="button" class="pic" data-act="zoom" aria-label="ดูรูปขนาดใหญ่"><img src="' + esc(x.img) + '" alt="รูปที่ส่ง"></button>');
+      if (x.w === 'b') { (x.t || '').split('\n').forEach(function (s) { var c = /^\[การ์ด\] (.*)$/.exec(s), q = /^\[รูป (.*)\]$/.exec(s); if (!c && !q) return buf.push(s); flush(); parts.push('<p class="card">' + icon(q ? 'grid' : 'list', 20) + '<span>' + esc((c || q)[1]) + '</span></p>'); }); flush(); } else if (x.t) parts.push(say(x.t, x.tap ? 'tap' : ''));
+      return h + '<li class="' + ({ c: 'c', s: 's', b: 's b' }[x.w] || 'c') + (first ? ' f' : '') + '">' + (x.w === 'c' && first ? face : '') + '<div>' + parts.join('') + '</div>' + (last ? '<small>' + (x.w === 'b' ? 'ระบบ<br>' : '') + '<time datetime="' + esc(x.at) + '">' + clock(x.at) + '</time></small>' : '') + '</li>';
+    }).join('');
+  }
   function chatPage() {
     var l = S.chats(), now = new Date(); now.setHours(0, 0, 0, 0); var w7 = new Date(now - 6 * 864e5), today = 0, who = 0, seven = 0, words = {};
     var TALK = ['ราคา', 'ค่าส่ง', 'จัดส่ง', 'พัสดุ', 'โอน', 'ปลายทาง', 'วิธีใช้', 'อย.', 'ของแถม', 'สั่งซื้อ', 'สมัคร'].concat(S.products().map(function (p) { return p.name; }));
     l.forEach(function (t) { var hit; t.m.forEach(function (x) { if (x.w !== 'c' || x.tap) return; var d = new Date(x.at); if (d >= now) { today++; hit = 1; } if (d >= w7) seven++; TALK.forEach(function (k) { if ((x.t || '').toLowerCase().indexOf(k.toLowerCase()) > -1) words[k] = (words[k] || 0) + 1; }); }); if (hit) who++; });
     var top = Object.keys(words).sort(function (a, b) { return words[b] - words[a]; }).slice(0, 12);
-    return { title: 'กล่องข้อความออนไลน์', html: headline('กล่องข้อความออนไลน์', Net.lineOn() ? 'แชทจากเว็บและจาก LINE อยู่หน้านี้ ตอบได้ทั้งสองทาง' : 'ลูกค้าทักจากปุ่มแชทในเว็บ คำตอบของร้านขึ้นในกล่องเดิมของลูกค้า') +
-      '<div class="tiles soft">' + tile('ข้อความวันนี้', baht(today), 'จากลูกค้า') + tile('ลูกค้าวันนี้', baht(who), 'คนที่ทักมา') + tile('7 วันล่าสุด', baht(seven), 'ข้อความ') + tile('ลูกค้าทั้งหมด', baht(l.length), 'บทสนทนา') + '</div>' +
-      (top.length ? '<section class="pn soft spb"><h2>คำที่ถามบ่อย</h2><p class="kws">' + top.map(function (k) { return '<span><b>' + esc(k) + '</b> ' + words[k] + '</span>'; }).join('') + '</p></section>' : '') +
-      '<div class="inbox"><div class="ccl"><label class="vh" for="iq">ค้นหา</label><input type="search" id="iq" placeholder="ค้นหาชื่อ เบอร์ หรือข้อความ" value="' + esc(cb.q) + '" autocomplete="off"><div class="ctabs" role="group" aria-label="ช่องทาง"></div><div id="cvl"></div></div><section class="thr" id="thr" aria-label="บทสนทนา"></section></div>',
+    return { title: 'กล่องข้อความออนไลน์', html: '<div class="cpg">' + headline('กล่องข้อความออนไลน์', Net.lineOn() ? 'แชทจากเว็บและจาก LINE อยู่หน้านี้ ตอบได้ทั้งสองทาง' : 'ลูกค้าทักจากปุ่มแชทในเว็บ คำตอบของร้านขึ้นในกล่องเดิมของลูกค้า') +
+      '<div class="inbox"><div class="ccl"><div class="ctabs" role="group" aria-label="ช่องทาง"></div><div class="csr">' + icon('search', 20) + '<label class="vh" for="iq">ค้นหา</label><input type="search" id="iq" placeholder="ค้นหาชื่อ เบอร์ หรือข้อความ" value="' + esc(cb.q) + '" autocomplete="off"></div><div id="cvl"></div></div><section class="thr" id="thr" aria-label="บทสนทนา" tabindex="-1"></section></div>' +
+      '<div class="cst"><div class="tiles soft">' + tile('ข้อความวันนี้', baht(today), 'จากลูกค้า') + tile('ลูกค้าวันนี้', baht(who), 'คนที่ทักมา') + tile('7 วันล่าสุด', baht(seven), 'ข้อความ') + tile('ลูกค้าทั้งหมด', baht(l.length), 'บทสนทนา') + '</div>' +
+      (top.length ? '<section class="pn soft spb"><h2>คำที่ถามบ่อย</h2><p class="kws">' + top.map(function (k) { return '<span><b>' + esc(k) + '</b> ' + words[k] + '</span>'; }).join('') + '</p></section>' : '') + '</div></div>',
       after: function (root) {
-        var ul = root.querySelector('#cvl'), tabs = root.querySelector('.ctabs'), box = root.querySelector('#thr'), q = root.querySelector('#iq'); if (!l.some(function (t) { return t.k === cb.k; })) cb.k = '';
+        var ul = root.querySelector('#cvl'), tabs = root.querySelector('.ctabs'), box = root.querySelector('#thr'), q = root.querySelector('#iq'), vv = window.visualViewport, page = document.documentElement;
         function find() { return S.chats().find(function (x) { return x.k === cb.k; }); }
-        function row(t) { var x = t.m[t.m.length - 1] || { t: '', w: 'c' }; return '<li><button type="button" data-act="talk" data-talk="' + esc(t.k) + '"' + (t.k === cb.k ? ' aria-current="true"' : '') + '><span><b>' + from(t) + esc(whoIs(t)) + '</b>' + (t.wait ? '<em aria-label="' + t.wait + ' ข้อความยังไม่ได้ตอบ">' + t.wait + '</em>' : '') + '</span><small class="ls">' + (x.w === 's' ? 'ร้าน: ' : x.w === 'b' ? 'ระบบ: ' : '') + esc(x.t || 'ส่งรูป') + '</small><small>' + U.dateTime(t.at) + '</small></button></li>'; }
+        function put(e, h) { if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
+        function row(t) {
+          var x = t.m[t.m.length - 1] || { t: '', w: 'c' }, nu = !t.wait && t.k !== cb.k && unread(t), tag = isLine(t) ? (t.hold ? 'แอดมินคุยอยู่' : '') : t.done ? 'ปิดแล้ว' : '';
+          return '<li><button type="button" data-act="talk" data-talk="' + esc(t.k) + '"' + (t.k === cb.k ? ' aria-current="true"' : '') + (t.wait || nu ? ' class="new"' : '') + '><span class="cvf">' + faceOf(t) + '<i class="' + (isLine(t) ? 'inb-l' : 'inb-w') + '">' + (isLine(t) ? 'LINE' : 'เว็บ') + '</i></span><span class="cvn"><b>' + esc(whoIs(t)) + '</b><span>' + esc(brief(x)) + '</span></span><span class="cvt"><time>' + ago(t.at) + '</time>' +
+            (t.wait ? '<em aria-label="ยังไม่ได้ตอบ ' + t.wait + ' ข้อความ">' + (t.wait > 99 ? '99+' : t.wait) + '</em>' : nu ? '<u><span class="vh">ยังไม่ได้อ่าน</span></u>' : tag ? '<small>' + tag + '</small>' : '') + '</span></button></li>';
+        }
+        // ลูกค้าที่รอแอดมินตอบอยู่บนสุด ที่เหลือเรียงตามเวลาล่าสุด
         function names() {
-          cb.q = q.value; var all = S.chats(), s = cb.q.trim().toLowerCase(), r = all.filter(function (t) { return (!cb.src || (cb.src === 'line') === isLine(t)) && (!s || [t.name, t.phone].concat(t.m.map(function (x) { return x.t; })).join(' ').toLowerCase().indexOf(s) > -1); });
-          tabs.innerHTML = [['', 'ทั้งหมด'], ['line', 'LINE'], ['web', 'เว็บ']].map(function (x) { var w = all.filter(function (t) { return t.wait && (!x[0] || (x[0] === 'line') === isLine(t)); }).length; return '<button type="button" class="btn sm ghost" data-act="src" data-t="' + x[0] + '" aria-pressed="' + (cb.src === x[0]) + '">' + x[1] + (w ? ' <em>' + w + '</em>' : '') + '</button>'; }).join('');
-          ul.innerHTML = PILE.map(function (p) { var g = r.filter(function (t) { return pile(t) === p[0]; }); return g.length || (p[0] === 'wait' && r.length) ? '<h3 class="' + p[0] + '">' + p[1] + '<span>' + g.length + '</span></h3>' + (g.length ? '<ul>' + g.map(row).join('') + '</ul>' : '<p class="hint">ไม่มีลูกค้ารออยู่</p>') : ''; }).join('') ||
-            '<p class="emp">' + (s ? 'ไม่พบแชทที่ค้นหา' : cb.src === 'line' && !Net.lineOn() ? 'ยังไม่ได้เชื่อม LINE กับเว็บ' + (Net.can('owner') ? '<br><a href="#admin-line">ไปเชื่อม LINE</a>' : '') : 'ยังไม่มีข้อความ') + '</p>';
+          cb.q = q.value; var all = S.chats(), s = cb.q.trim().toLowerCase(), r = all.filter(function (t) { return (!cb.src || (cb.src === 'line') === isLine(t)) && (!s || [whoIs(t), t.phone].concat(t.m.map(function (x) { return x.t; })).join(' ').toLowerCase().indexOf(s) > -1); });
+          put(tabs, [['', 'ทั้งหมด'], ['line', 'LINE'], ['web', 'เว็บ']].map(function (x) { var w = all.filter(function (t) { return t.wait && (!x[0] || (x[0] === 'line') === isLine(t)); }).length; return '<button type="button" data-act="src" data-t="' + x[0] + '" aria-pressed="' + (cb.src === x[0]) + '">' + x[1] + (w ? '<em aria-label="รอตอบ ' + w + ' คน">' + w + '</em>' : '') + '</button>'; }).join(''));
+          r = r.filter(function (t) { return t.wait; }).concat(r.filter(function (t) { return !t.wait; }));
+          put(ul, r.length ? '<ul>' + r.map(row).join('') + '</ul>' : '<p class="emp">' + (s ? 'ไม่พบแชทที่ค้นหา' : cb.src === 'line' && !Net.lineOn() ? 'ยังไม่ได้เชื่อม LINE กับเว็บ' + (Net.can('owner') ? '<br><a href="#admin-line">ไปเชื่อม LINE</a>' : '') : 'ยังไม่มีข้อความ') + '</p>');
         }
-        function head(t) {
-          var g = pile(t), ln = isLine(t), say = ln ? (t.off ? 'ลูกค้าบล็อกบัญชี LINE ของร้านแล้ว ข้อความจะส่งไม่ถึง' : t.hold ? 'แอดมินคุยเอง ระบบหยุดตอบจนกว่าจะปิดแชท' : 'ระบบตอบลูกค้าคนนี้อยู่ พิมพ์ตอบเมื่อไรระบบจะหยุดให้เอง') : g === 'done' ? 'ปิดแชทแล้ว ลูกค้าทักใหม่จะขึ้นมาอีกครั้ง' : g === 'wait' ? 'ลูกค้ารอคำตอบจากร้าน' : 'ตอบแล้ว';
-          return '<div class="th1">' + from(t) + '<b>' + esc(whoIs(t)) + '</b>' + (t.phone ? '<a href="tel:' + esc(t.phone.replace(/[^\d+]/g, '')) + '">' + esc(phoneText(t.phone)) + '</a>' : ln ? '' : '<small>ไม่ได้ฝากเบอร์</small>') + '<button type="button" class="link dl" data-act="drop">ลบ</button></div><div class="th2"><span>' + say + '</span>' +
-            (ln && t.hold && t.wait ? btn('done', 'ตอบในแอป LINE แล้ว', '', 'ghost') : '') + (ln && !t.hold ? btn('take', 'แอดมินคุยเอง', '', 'ghost') : '') + (ln ? (t.hold || t.wait ? btn('free', 'ปิดแชท ให้ระบบตอบต่อ') : '') : g === 'done' ? '' : btn('close', 'ปิดแชท')) + '</div>';
+        function state(t) {
+          var ln = isLine(t), b = function (act, text) { return '<button type="button" data-act="' + act + '">' + text + '</button>'; };
+          return ln ? (t.off ? '<span>ลูกค้าบล็อก LINE ของร้านแล้ว ข้อความจะส่งไม่ถึง</span>' : t.hold ? '<span>' + (t.wait ? 'ลูกค้ารอแอดมินตอบ' : 'แอดมินคุยเอง ระบบหยุดตอบ') + '</span>' + b('free', 'ปิดแชท') : '<span>ระบบตอบอยู่ พิมพ์ตอบแล้วระบบจะหยุด</span>' + b('take', 'แอดมินคุยเอง')) : '<span>' + (t.wait ? 'ลูกค้ารอคำตอบจากร้าน' : t.done ? 'ปิดแชทแล้ว' : 'ตอบแล้ว') + '</span>' + (t.done && !t.wait ? '' : b('close', 'ปิดแชท'));
         }
-        function foot(t) { if (!isLine(t)) return ''; var r = cb.rest, n = r && r.max != null ? Math.max(0, r.max - r.used) : null; return '<span>' + (n == null ? 'คำตอบส่งเข้า LINE ของลูกค้า' : 'ส่งจากหน้านี้ได้อีก ' + baht(n) + ' จาก ' + baht(r.max) + ' ข้อความในเดือนนี้') + '</span> <a href="' + LINEAPP + '" target="_blank" rel="noopener">ตอบในแอป LINE ไม่จำกัดจำนวน</a>'; }
+        function quota() { var r = cb.rest, n = r && r.max != null ? Math.max(0, r.max - r.used) : null; return n == null ? null : n; }
+        function more(t) {
+          var ln = isLine(t), n = quota(), b = function (act, text, c) { return '<button type="button" data-act="' + act + '"' + (c ? ' class="' + c + '"' : '') + '>' + text + '</button>'; };
+          return (t.phone ? '<a href="tel:' + esc(t.phone.replace(/[^\d+]/g, '')) + '">โทร ' + esc(phoneText(t.phone)) + '</a>' : ln ? '' : '<p>ลูกค้าไม่ได้ฝากเบอร์</p>') + (ln && t.wait ? b('done', 'ตอบในแอป LINE แล้ว') : '') + (ln && (t.hold || t.wait) ? b('free', 'ปิดแชท ให้ระบบตอบต่อ') : '') + (ln ? '<a href="' + LINEAPP + '" target="_blank" rel="noopener">เปิดแอป LINE Official Account</a>' : '') + b('drop', 'ลบบทสนทนานี้', 'dl') +
+            (ln ? '<p>' + (n == null ? 'คำตอบส่งเข้า LINE ของลูกค้า' : 'ส่งจากหน้านี้ได้อีก ' + baht(n) + ' จาก ' + baht(cb.rest.max) + ' ข้อความในเดือนนี้ ตอบในแอป LINE ไม่จำกัดจำนวน') + '</p>' : '');
+        }
         function thread() {
-          var t = find(); cb.err = ''; if (!t) { box.innerHTML = '<p class="emp">เลือกลูกค้าทางซ้ายเพื่ออ่านและตอบข้อความ</p>'; return; }
-          box.innerHTML = '<header></header><ul class="talk shop" id="tk-log"></ul><p class="err" id="tk-er" role="alert"></p><form class="rb"><label class="vh" for="tk-r">ตอบลูกค้า</label><textarea id="tk-r" rows="2" maxlength="1000" placeholder="พิมพ์ข้อความตอบลูกค้า">' + esc(cb.d[t.k] || '') + '</textarea><button class="btn">ส่ง</button></form><p class="hint tkf"></p>'; log(); if (isLine(t)) left();
+          var t = find(); cb.err = ''; box.classList.toggle('on', !!t); page.classList.toggle('cv', !!t); if (!t) { box.innerHTML = '<p class="emp">เลือกลูกค้าทางซ้ายเพื่ออ่านและตอบข้อความ</p>'; return; }
+          box.innerHTML = '<header><button type="button" class="ch" data-act="back" aria-label="กลับไปหน้ารายชื่อ">' + icon('prev', 28) + '<b class="cn"></b></button><span class="cf"></span><b class="cw"></b><a class="ch tel" aria-label="โทรหาลูกค้า" hidden>' + icon('phone', 24) + '</a><button type="button" class="ch" data-act="more" aria-expanded="false" aria-controls="cmn" aria-label="ตัวเลือกเพิ่มเติม">' + icon('more', 26) + '</button></header><div class="cmn" id="cmn" hidden></div><div class="cs"></div>' +
+            '<ul class="clg" id="tk-log"></ul><p class="err" id="tk-er" role="alert"></p><form class="rb"><label class="vh" for="tk-r">ตอบลูกค้า</label><textarea id="tk-r" rows="1" maxlength="1000" placeholder="พิมพ์ข้อความ">' + esc(cb.d[t.k] || '') + '</textarea><button class="go" aria-label="ส่ง">' + icon('send', 24) + '</button></form>'; log(); grow(); if (isLine(t)) left();
         }
         function left() { if (cb.rest && Date.now() - cb.rest.at < 3e5) return; Net.line('Rest').then(function (r) { cb.rest = { max: r.max, used: r.used, at: Date.now() }; log(); }, function () {}); }
         // รูปของลูกค้า LINE ขอจาก LINE ทีละรูปเมื่อเปิดแชท
         function pics(t) { var x = t.m.slice(-30).reverse().find(function (x) { return x.pic && !(x.pic in cb.pic); }); if (!x) return; cb.pic[x.pic] = ''; Net.line('Pic', { k: t.k, id: x.pic }).then(function (r) { cb.pic[x.pic] = r.img; }, function () { cb.pic[x.pic] = 0; }).then(function () { if (box.isConnected) log(); }); }
+        function low(g) { return g.scrollHeight - g.scrollTop - g.clientHeight < 120; }
         function log() {
-          var t = find(), g = box.querySelector('#tk-log'); if (!t || !g) return; var h = head(t), top = box.querySelector('header'); if (top.innerHTML !== h) top.innerHTML = h; box.querySelector('.tkf').innerHTML = foot(t); box.querySelector('#tk-er').textContent = cb.err;
-          var m = t.m.map(function (x) { return !x.pic ? x : cb.pic[x.pic] ? Object.assign({}, x, { img: cb.pic[x.pic] }) : Object.assign({}, x, { t: cb.pic[x.pic] === 0 ? 'ส่งรูป เปิดดูได้ในแอป LINE' : 'กำลังโหลดรูป' }); }), s = Shop.bubbles(m); if (g.dataset.s !== String(s.length) + t.at + t.k) { g.innerHTML = s; g.dataset.s = String(s.length) + t.at + t.k; g.scrollTop = g.scrollHeight; } if (isLine(t)) pics(t);
+          var t = find(), g = box.querySelector('#tk-log'); if (!t || !g) return; var n = S.chats().filter(function (x) { return x.wait && x.k !== t.k; }).length, tel = box.querySelector('.tel');
+          put(box.querySelector('.cn'), n ? '<span class="vh">รอตอบอีก </span>' + n : ''); put(box.querySelector('.cf'), faceOf(t)); put(box.querySelector('.cw'), esc(whoIs(t))); put(box.querySelector('.cs'), state(t)); put(box.querySelector('.cmn'), more(t)); box.querySelector('#tk-er').textContent = cb.err;
+          tel.hidden = !t.phone; if (t.phone) tel.href = 'tel:' + t.phone.replace(/[^\d+]/g, '');
+          var m = t.m.map(function (x) { return !x.pic ? x : cb.pic[x.pic] ? Object.assign({}, x, { img: cb.pic[x.pic] }) : Object.assign({}, x, { t: cb.pic[x.pic] === 0 ? 'ส่งรูป เปิดดูได้ในแอป LINE' : 'กำลังโหลดรูป' }); }), fresh = !g.dataset.h, mine = m.length && m[m.length - 1].w === 's' && g.dataset.at !== t.at, end = fresh || mine || low(g);
+          put(g, talkHtml(Object.assign({}, t, { m: m }))); g.dataset.at = t.at; if (end) g.scrollTop = g.scrollHeight; readIt(t); if (isLine(t)) pics(t);
         }
-        function fresh() { if (!ul.isConnected) { window.removeEventListener('talk', fresh); return; } names(); if (find()) log(); else if (cb.k) { cb.k = ''; thread(); } }
+        // ช่องพิมพ์สูงตามข้อความ และแชทเต็มจอหดตามแป้นพิมพ์ของมือถือ
+        function grow() { var r = box.querySelector('#tk-r'); if (!r) return; r.style.height = 'auto'; r.style.height = Math.min(140, r.scrollHeight + 2) + 'px'; box.querySelector('.go').classList.toggle('off', !r.value.trim()); }
+        function fit() { if (!vv) return; var g = box.querySelector('#tk-log'), end = g && low(g); box.style.setProperty('--vh', vv.height + 'px'); box.style.setProperty('--vt', vv.offsetTop + 'px'); if (end) g.scrollTop = g.scrollHeight; }
+        function menuOff() { var m = box.querySelector('.cmn'); if (m && !m.hidden) { m.hidden = true; box.querySelector('[data-act=more]').setAttribute('aria-expanded', 'false'); } }
+        function fresh() { names(); if (find()) log(); else if (cb.k) shut(); }
         function after() { names(); log(); marks('chat'); }
-        function ask(op) { var k = cb.k; Net.line(op, { k: k }).then(function () { if (cb.k === k) cb.err = ''; after(); }, function (e) { cb.err = NOSEND[e.message] || 'ทำรายการไม่สำเร็จ กรุณาลองอีกครั้ง'; log(); }); }
-        names(); thread(); window.addEventListener('talk', fresh); q.addEventListener('input', names);
-        box.addEventListener('input', function (e) { if (e.target.id === 'tk-r') cb.d[cb.k] = e.target.value; });
+        function show(k) { cb.k = k; thread(); names(); }
+        // มือถือ: เปิดแชทเป็นอีกหน้าหนึ่ง ปุ่มย้อนกลับของเครื่องจึงพากลับมาที่รายชื่อ
+        function open(k) { if (SMALL.matches && (history.state || {}).talk !== k) history.pushState({ talk: k }, '', location.href); show(k); if (SMALL.matches) box.focus({ preventScroll: true }); else box.querySelector('#tk-r').focus(); }
+        function shut() { if ((history.state || {}).talk) history.back(); else show(''); }
+        function moved() { if (!ul.isConnected || location.hash !== '#admin-chat') return; var was = cb.k, k = (history.state || {}).talk || ''; if (k === was) return; show(S.chats().some(function (t) { return t.k === k; }) ? k : ''); if (!cb.k) { var b = ul.querySelector('[data-talk="' + CSS.escape(was) + '"]'); if (b) b.focus({ preventScroll: true }); } }
+        function outside(e) { if (!e.target.closest('.cmn, [data-act=more]')) menuOff(); }
+        function esc1(e) { if (e.key === 'Escape') menuOff(); }
+        function back1() { if (!document.hidden && find()) after(); }
+        function ask(op) { var k = cb.k; Net.line(op, { k: k }).then(function () { if (cb.k === k) cb.err = ''; if (find()) after(); else if (cb.k === k) { names(); marks('chat'); shut(); } }, function (e) { cb.err = NOSEND[e.message] || 'ทำรายการไม่สำเร็จ กรุณาลองอีกครั้ง'; log(); }); }
+        if (SMALL.matches) cb.k = (history.state || {}).talk || ''; if (!l.some(function (t) { return t.k === cb.k; })) { cb.k = ''; if ((history.state || {}).talk) history.replaceState(null, '', location.href); }
+        names(); thread(); fit(); q.addEventListener('input', names);
+        // รูปที่โหลดไม่ได้เปลี่ยนเป็นอักษรแรกของชื่อ รูปในแชทโหลดเสร็จแล้วเลื่อนลงล่างสุดตามเดิม
+        root.addEventListener('error', function (e) { var i = e.target; if (i.tagName === 'IMG' && i.closest('.cav')) { cb.bad[i.getAttribute('src')] = 1; names(); log(); } }, true);
+        root.addEventListener('load', function (e) { var g = e.target.closest && e.target.closest('#tk-log'); if (g && g.scrollHeight - g.scrollTop - g.clientHeight < 120 + e.target.clientHeight) g.scrollTop = g.scrollHeight; }, true);
+        box.addEventListener('input', function (e) { if (e.target.id === 'tk-r') { cb.d[cb.k] = e.target.value; grow(); } });
         box.addEventListener('submit', function (e) {
-          e.preventDefault(); var r = box.querySelector('#tk-r'), b = box.querySelector('.rb .btn'), v = r.value.trim(), k = cb.k, t = find(); if (!v) return r.focus(); if (b.disabled) return;
-          if (!isLine(t)) { S.chatReply(k, v, new Date().toISOString()); r.value = ''; delete cb.d[k]; after(); r.focus(); return; }
+          e.preventDefault(); var r = box.querySelector('#tk-r'), b = box.querySelector('.go'), v = r.value.trim(), k = cb.k, t = find(); if (!v) return r.focus(); if (!t || b.disabled) return;
+          if (!isLine(t)) { S.chatReply(k, v, new Date().toISOString()); r.value = ''; delete cb.d[k]; after(); grow(); r.focus(); return; }
           // กดส่งซ้ำข้อความเดิมใช้เลขเดิม LINE จะไม่ส่งสองครั้ง
-          if (!cb.id[k] || cb.id[k].v !== v) cb.id[k] = { v: v, id: crypto.randomUUID() }; b.disabled = true; b.textContent = 'กำลังส่ง';
-          Net.line('Say', { k: k, text: v, id: cb.id[k].id }).then(function (x) { delete cb.id[k]; if ((cb.d[k] || '').trim() === v) delete cb.d[k]; if (!x.free && cb.rest) cb.rest.used++; if (cb.k === k) { cb.err = ''; if (r.value.trim() === v) r.value = ''; } }, function (x) { if (cb.k === k) cb.err = NOSEND[x.message] || 'ส่งไม่สำเร็จ ข้อความยังอยู่ในช่อง กรุณากดส่งอีกครั้ง'; }).then(function () { b.disabled = false; b.textContent = 'ส่ง'; after(); if (b.isConnected) r.focus(); });
+          if (!cb.id[k] || cb.id[k].v !== v) cb.id[k] = { v: v, id: crypto.randomUUID() }; b.disabled = true; b.setAttribute('aria-label', 'กำลังส่ง');
+          Net.line('Say', { k: k, text: v, id: cb.id[k].id }).then(function (x) { delete cb.id[k]; if ((cb.d[k] || '').trim() === v) delete cb.d[k]; if (!x.free && cb.rest) cb.rest.used++; if (cb.k === k) { cb.err = ''; if (r.value.trim() === v) r.value = ''; } }, function (x) { if (cb.k === k) cb.err = NOSEND[x.message] || 'ส่งไม่สำเร็จ ข้อความยังอยู่ในช่อง กรุณากดส่งอีกครั้ง'; }).then(function () { b.disabled = false; b.setAttribute('aria-label', 'ส่ง'); after(); if (b.isConnected) { grow(); r.focus(); } });
         });
-        wire(root, { talk: function (b) { cb.k = b.dataset.talk; names(); thread(); if (window.innerWidth < 961) box.scrollIntoView({ block: 'start' }); else box.querySelector('#tk-r').focus(); }, src: function (b) { cb.src = b.dataset.t; names(); },
-          take: function () { ask('Take'); }, free: function () { ask('Free'); }, done: function () { ask('Done'); }, close: function () { S.chatClose(cb.k); after(); },
-          drop: function () { var t = find(); if (t) U.confirm({ title: 'ลบบทสนทนานี้', text: isLine(t) ? 'ข้อความของ ' + whoIs(t) + ' จะหายจากหน้านี้และกู้คืนไม่ได้ แชทในแอป LINE ยังอยู่ครบ' : 'ข้อความทั้งหมดของ ' + (t.name || 'ลูกค้ารายนี้') + ' จะถูกลบและกู้คืนไม่ได้', yes: 'ลบ', danger: true }).then(function (y) { if (!y) return; if (isLine(t)) return ask('Remove'); S.chatRemove(t.k); cb.k = ''; again(); }); } });
+        wire(root, { talk: function (b) { open(b.dataset.talk); }, back: shut, src: function (b) { cb.src = b.dataset.t; names(); tabs.querySelector('[aria-pressed=true]').focus(); },
+          more: function (b) { var m = box.querySelector('.cmn'); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); }, zoom: function (b) { U.dialog({ title: 'รูปในแชท', cls: 'zoom', body: '<img src="' + esc(b.firstChild.getAttribute('src')) + '" alt="รูปที่ส่ง">' }); },
+          take: function () { ask('Take'); }, free: function () { menuOff(); ask('Free'); }, done: function () { menuOff(); ask('Done'); }, close: function () { S.chatClose(cb.k); after(); },
+          drop: function () { menuOff(); var t = find(); if (t) U.confirm({ title: 'ลบบทสนทนานี้', text: isLine(t) ? 'ข้อความของ ' + whoIs(t) + ' จะหายจากหน้านี้และกู้คืนไม่ได้ แชทในแอป LINE ยังอยู่ครบ' : 'ข้อความทั้งหมดของ ' + (t.name || 'ลูกค้ารายนี้') + ' จะถูกลบและกู้คืนไม่ได้', yes: 'ลบ', danger: true }).then(function (y) { if (!y) return; if (isLine(t)) return ask('Remove'); S.chatRemove(t.k); names(); marks('chat'); shut(); }); } });
+        window.addEventListener('talk', fresh); window.addEventListener('popstate', moved); document.addEventListener('click', outside); document.addEventListener('keydown', esc1); document.addEventListener('visibilitychange', back1); if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+        return function () { page.classList.remove('cv'); window.removeEventListener('talk', fresh); window.removeEventListener('popstate', moved); document.removeEventListener('click', outside); document.removeEventListener('keydown', esc1); document.removeEventListener('visibilitychange', back1); if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); } };
       } };
   }
 

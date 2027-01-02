@@ -3,7 +3,7 @@
 // ข้อความที่แอดมินพิมพ์ในแอป LINE นั้น LINE ไม่ส่งมาที่เว็บ หลังบ้านจึงมีปุ่มบอกว่าตอบแล้วและปุ่มปิดแชท
 import { createHash } from 'node:crypto';
 import { getCache } from '@vercel/functions';
-import { box, LineError, nameOf, photo, push, quota, reply } from './line-api.js';
+import { box, LineError, photo, profile, push, quota, reply } from './line-api.js';
 import { shrink } from './line-pics.js';
 import { limit, purge, Stop, text } from './web.js';
 
@@ -48,11 +48,14 @@ function heard(x, e, need) {
 }
 const said = (out) => cut(out.map((m) => (m.type === 'text' ? m.text : m.type === 'flex' ? `[การ์ด] ${m.altText}` : '[รูป QR สำหรับโอนเงิน]')).join('\n'), 1000);
 
+// ชื่อและรูปของลูกค้าถาม LINE ใหม่วันละครั้ง เผื่อลูกค้าเปลี่ยนรูป
+function faced(t, who) { if (who) { if (who.name) t.name = who.name; t.face = who.pic; t.pa = Date.now(); } return t; }
+
 // เรียกหลังระบบตอบแล้ว out คือสิ่งที่ตอบไป need คือเรื่องที่ต้องให้แอดมินตอบ
 export async function note(x, e, s, out, need) {
-  const user = e.source.userId, h = idOf(user), old = await get(h), name = (old && old.name) || (await nameOf(x.box, user).catch(() => ''));
+  const user = e.source.userId, h = idOf(user), old = await get(h), who = old && old.pa > Date.now() - 864e5 ? null : await profile(x.box, user).catch(() => null);
   await edit(h, (t) => {
-    t = t || { u: user, m: [], wait: 0 }; const now = Date.now(); if (name) t.name = name; if (s.f && s.f.phone) t.tel = s.f.phone;
+    t = t || { u: user, m: [], wait: 0 }; const now = Date.now(); faced(t, who); if (s.f && s.f.phone) t.tel = s.f.phone;
     t.m = [...t.m, heard(x, e, need), ...(out.length ? [{ w: 'b', t: said(out), at: new Date(now).toISOString() }] : [])].slice(-LONG);
     return Object.assign(t, { at: new Date(now).toISOString(), until: s.until || 0, off: false, wait: t.wait + (need ? 1 : 0), rt: !out.length && e.replyToken ? { t: e.replyToken, at: now } : null });
   });
@@ -66,12 +69,14 @@ export async function gone(e) {
 
 // ---------- หลังบ้าน ----------
 // ไอดี LINE ของลูกค้าและกุญแจตอบกลับอยู่ที่เซิร์ฟเวอร์ ไม่ส่งไปหน้าเว็บ
-const view = (h, t) => ({ k: 'line-' + h, src: 'line', name: t.name || '', phone: t.tel || '', at: t.at, wait: t.wait, hold: t.until > Date.now(), ...(t.off ? { off: true } : {}), m: t.m.map(({ id, ...m }) => m) });
+const view = (h, t) => ({ k: 'line-' + h, src: 'line', name: t.name || '', phone: t.tel || '', face: t.face || '', at: t.at, wait: t.wait, hold: t.until > Date.now(), ...(t.off ? { off: true } : {}), m: t.m.map(({ id, ...m }) => m) });
 // null = ยังไม่ได้เชื่อม LINE
 export async function list() {
   try {
-    if (!(await box()) && !(await box(20e3))) return null;
+    const b = (await box()) || (await box(20e3)); if (!b) return null;
     const ids = Object.keys((await getCache().get(LIST)) || {}), all = await Promise.all(ids.map((h) => get(h)));
+    // แชทที่เก็บไว้ก่อนมีรูป: ขอรูปให้ครั้งละ 10 แชท แชทละครั้งเดียว
+    await Promise.all(all.map((t, i) => [t, i]).filter(([t]) => t && !t.pa).slice(0, 10).map(async ([t, i]) => { const who = (await profile(b, t.u).catch(() => null)) || { name: '', pic: '' }; all[i] = (await edit(ids[i], (x) => x && faced(x, who))) || t; }));
     return all.map((t, i) => t && view(ids[i], t)).filter(Boolean).sort((a, b) => (a.at < b.at ? 1 : -1));
   } catch (e) { console.error('line desk', e.message); return []; }
 }

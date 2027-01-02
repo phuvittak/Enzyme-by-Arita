@@ -12,8 +12,12 @@ const KEEP = 30 * 86400, MAX = 80, LONG = 60, LIST = 'eba-line-list-1', FRESH = 
 export const ASKED = 3 * 864e5;
 export const idOf = (user) => createHash('sha256').update(user).digest('hex').slice(0, 32);
 export const stateKey = (h) => 'eba-line-1-' + h;
-const talkKey = (h) => 'eba-line-talk-1-' + h, get = (h) => getCache().get(talkKey(h)), cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+const talkKey = (h) => 'eba-line-talk-1-' + h, get = async (h) => upgrade(await getCache().get(talkKey(h))), cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
 const hashOf = (k) => { const m = /^line-([0-9a-f]{32})$/.exec(typeof k === 'string' ? k : ''); if (!m) throw new Stop(400, 'id'); return m[1]; };
+// n ที่ข้อความ = ยังไม่มีใครตอบ เลขแดงในหลังบ้านคือจำนวนข้อความพวกนี้ (1 ข้อความ, 2 แค่กดขอคุยกับแอดมิน ยังไม่ได้พิมพ์อะไร)
+const answered = (m) => m.map(({ n, ...x }) => x), waits = (t) => t.m.filter((m) => m.n).length;
+// แชทที่เก็บไว้ก่อน 2 ม.ค. 2570 นับเป็นตัวเลขรวม ซึ่งนับสลิปและปุ่มที่ระบบตอบไปแล้วด้วย เหลือเฉพาะข้อความที่ยังไม่มีคำตอบหลังร้านตอบครั้งล่าสุด
+function upgrade(t) { if (!t || t.wait === undefined) return t; const { wait, ...x } = t, last = x.m.findLastIndex((m) => m.w === 's'); return { ...x, m: wait ? x.m.map((m, i) => (i > last ? m : answered([m])[0])) : answered(x.m) }; }
 // อ่านแล้วเขียนติดกัน แชทแยกคนละช่อง จึงแทบไม่มีจังหวะเขียนทับกัน
 async function edit(h, f) { const t = f((await get(h)) || null); if (t) await getCache().set(talkKey(h), t, { ttl: KEEP }); return t; }
 // รายชื่อแชทใช้ช่องเดียวร่วมกัน เขียนแล้วอ่านทวน ถ้าถูกคนอื่นเขียนทับให้ใส่ใหม่
@@ -38,11 +42,11 @@ function tapped(x, data) {
   }
   return Object.hasOwn(TAP, act) ? TAP[act] : 'ปุ่มในแชท';
 }
-function heard(x, e, need) {
+function heard(x, e) {
   const at = new Date(e.timestamp > Date.now() - 864e5 && e.timestamp <= Date.now() ? e.timestamp : Date.now()).toISOString(), m = e.message || {};
   if (e.type === 'follow') return { w: 'c', t: 'เพิ่มร้านเป็นเพื่อน', tap: 1, at };
   if (e.type === 'postback') return { w: 'c', t: 'กด ' + cut(tapped(x, String((e.postback && e.postback.data) || '')), 200), tap: 1, at };
-  const id = text(m.id, 40); if (m.type === 'text') return { w: 'c', t: cut(text(m.text, 5000), 1000), at, id, ...(need ? { n: 1 } : {}) };
+  const id = text(m.id, 40); if (m.type === 'text') return { w: 'c', t: cut(text(m.text, 5000), 1000), at, id };
   if (m.type === 'image') return { w: 'c', t: '', at, id, pic: id };
   return { w: 'c', t: 'ส่ง' + (KIND[m.type] || 'ข้อความ') + [m.fileName, m.title, m.address].map((t) => text(t, 200)).filter(Boolean).map((t) => ' ' + t).join('') + (m.type === 'sticker' ? '' : ' เปิดดูได้ในแอป LINE'), tap: 1, at, id };
 }
@@ -55,21 +59,23 @@ function faced(t, who) { if (who) { if (who.name) t.name = who.name; t.face = wh
 export async function note(x, e, s, out, need) {
   const user = e.source.userId, h = idOf(user), old = await get(h), who = old && old.pa > Date.now() - 864e5 ? null : await profile(x.box, user).catch(() => null);
   await edit(h, (t) => {
-    t = t || { u: user, m: [], wait: 0 }; const now = Date.now(); faced(t, who); if (s.f && s.f.phone) t.tel = s.f.phone;
-    t.m = [...t.m, heard(x, e, need), ...(out.length ? [{ w: 'b', t: said(out), at: new Date(now).toISOString() }] : [])].slice(-LONG);
-    return Object.assign(t, { at: new Date(now).toISOString(), until: s.until || 0, off: false, wait: t.wait + (need ? 1 : 0), rt: !out.length && e.replyToken ? { t: e.replyToken, at: now } : null });
+    t = t || { u: user, m: [] }; const now = Date.now(); faced(t, who); if (s.f && s.f.phone) t.tel = s.f.phone;
+    // ขอคุยกับแอดมินแล้วพิมพ์ต่อ นับเฉพาะที่พิมพ์ กดขอแล้วกลับไปใช้ระบบเอง ถือว่าไม่ต้องตอบแล้ว
+    const on = !need && (s.req || s.adm), m = t.m.map((y) => (y.n === 2 && !on ? answered([y])[0] : y));
+    t.m = [...m, { ...heard(x, e), ...(need ? { n: need === 'talk' ? 2 : 1 } : {}) }, ...(out.length ? [{ w: 'b', t: said(out), at: new Date(now).toISOString() }] : [])].slice(-LONG);
+    return Object.assign(t, { at: new Date(now).toISOString(), until: s.until || 0, off: false, rt: !out.length && e.replyToken ? { t: e.replyToken, at: now } : null });
   });
   await enlist(h); await purge('line');
 }
 // ลูกค้ายกเลิกข้อความที่ส่ง ให้หายจากหลังบ้านด้วย ลูกค้าบล็อกร้าน บอกแอดมินว่าส่งไม่ถึง
 export async function gone(e) {
   const h = idOf(e.source.userId), id = e.type === 'unsend' && e.unsend && e.unsend.messageId;
-  const t = await edit(h, (t) => (!t ? null : e.type === 'unfollow' ? { ...t, off: true } : { ...t, m: t.m.filter((m) => !id || m.id !== id), wait: Math.max(0, t.wait - (t.m.some((m) => id && m.id === id && m.n) ? 1 : 0)) })); if (t) await purge('line');
+  const t = await edit(h, (t) => (!t ? null : e.type === 'unfollow' ? { ...t, off: true } : { ...t, m: t.m.filter((m) => !id || m.id !== id) })); if (t) await purge('line');
 }
 
 // ---------- หลังบ้าน ----------
 // ไอดี LINE ของลูกค้าและกุญแจตอบกลับอยู่ที่เซิร์ฟเวอร์ ไม่ส่งไปหน้าเว็บ
-const view = (h, t) => ({ k: 'line-' + h, src: 'line', name: t.name || '', phone: t.tel || '', face: t.face || '', at: t.at, wait: t.wait, hold: t.until > Date.now(), ...(t.off ? { off: true } : {}), m: t.m.map(({ id, ...m }) => m) });
+const view = (h, t) => ({ k: 'line-' + h, src: 'line', name: t.name || '', phone: t.tel || '', face: t.face || '', at: t.at, wait: waits(t), hold: t.until > Date.now(), ...(t.off ? { off: true } : {}), m: t.m.map(({ id, ...m }) => m) });
 // null = ยังไม่ได้เชื่อม LINE
 export async function list() {
   try {
@@ -83,12 +89,12 @@ export async function list() {
 const need = async (h) => { const t = await get(h); if (!t) throw new Stop(404, 'gone'); return t; };
 const ready = async () => { const b = await box(); if (!b) throw new Stop(409, 'line-off'); return b; };
 async function turn(h, on) { const c = getCache(), s = (await c.get(stateKey(h))) || {}, until = on ? Date.now() + ASKED : 0; await c.set(stateKey(h), { ...s, adm: on, req: false, until }, { ttl: KEEP }); return until; }
-async function change(h, f) { await need(h); const t = await edit(h, (x) => x && Object.assign(x, f)); if (!t) throw new Stop(404, 'gone'); await purge('line'); return { t: view(h, t) }; }
+async function change(h, f, over) { await need(h); const t = await edit(h, (x) => x && Object.assign(x, f, over ? { m: answered(x.m) } : {})); if (!t) throw new Stop(404, 'gone'); await purge('line'); return { t: view(h, t) }; }
 
 export const take = async (k) => { const h = hashOf(k); await need(h); return change(h, { until: await turn(h, true) }); };
 // ปิดแชท: ระบบกลับมาตอบลูกค้าคนนี้ตั้งแต่ข้อความถัดไป
-export const free = async (k) => { const h = hashOf(k); await need(h); return change(h, { until: await turn(h, false), wait: 0 }); };
-export const done = async (k) => change(hashOf(k), { wait: 0 });
+export const free = async (k) => { const h = hashOf(k); await need(h); return change(h, { until: await turn(h, false) }, true); };
+export const done = async (k) => change(hashOf(k), {}, true);
 export const nameIn = async (k) => { const t = await get(hashOf(k)); return t ? t.name || t.tel || 'ลูกค้าใน LINE' : ''; };
 export async function remove(k) {
   const h = hashOf(k), c = getCache(); await c.delete(talkKey(h)); const l = (await c.get(LIST)) || {}; delete l[h]; await c.set(LIST, l, { ttl: KEEP }); await purge('line'); return { gone: k };
@@ -105,7 +111,7 @@ export async function say(k, x, id) {
   if (t.rt && t.rt.at > Date.now() - FRESH) { try { await reply(b, t.rt.t, list); free = true; } catch (e) { if (!(e instanceof LineError) || e.status !== 400) { console.error('line say', e.message); throw why(e); } } }
   if (!free) { try { await push(b, t.u, list, id); } catch (e) { if (!(e instanceof LineError && e.status === 409)) { console.error('line say', e.message); throw why(e); } } left = null; }
   const until = await turn(h, true), at = new Date().toISOString();
-  const n = await edit(h, (y) => { y = y || t; return Object.assign(y, { at, until, wait: 0, rt: null, m: [...y.m, { w: 's', t: msg, at, key: id }].slice(-LONG) }); });
+  const n = await edit(h, (y) => { y = y || t; return Object.assign(y, { at, until, rt: null, m: [...answered(y.m), { w: 's', t: msg, at, key: id }].slice(-LONG) }); });
   await purge('line'); return { t: view(h, n), free };
 }
 // LINE เก็บรูปไว้ระยะหนึ่ง หลังบ้านขอมาดูเมื่อเปิดแชท ไม่เก็บซ้ำในเว็บ

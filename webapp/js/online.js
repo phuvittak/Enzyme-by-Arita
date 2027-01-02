@@ -137,7 +137,8 @@ window.Net = (function () {
   function redraw() { window.App.brandChanged(); window.App.refresh(); }
 
   // ---------- คำสั่งซื้อใหม่ขึ้นเอง ----------
-  function waiting() { return S.chats().reduce(function (n, t) { return n + (t.wait || 0); }, 0); }
+  // เวลาของข้อความล่าสุดที่รอร้านตอบ ใช้รู้ว่ามีข้อความใหม่ที่ต้องเตือน ข้อความที่ระบบตอบแล้วไม่เตือน
+  function waiting() { return S.chats().reduce(function (at, t) { var m = t.wait ? t.m.filter(function (x) { return x.n; }).pop() || t.m.filter(function (x) { return x.w === 'c'; }).pop() : null; return m && m.at > at ? m.at : at; }, ''); }
   function tick(q) { return fetch('api/tick' + (q || ''), { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (j) { return j.v; }); }
   function watch() {
     clearInterval(poll); poll = setInterval(look, 20000); clearInterval(pollLine); pollLine = setInterval(lookLine, 7000);

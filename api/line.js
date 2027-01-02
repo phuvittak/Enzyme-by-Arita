@@ -5,7 +5,8 @@ import { ready } from '../server/db.js';
 import { box, signOf } from '../server/line-api.js';
 import { picture } from '../server/line-pics.js';
 import { freshMenu } from '../server/line-setup.js';
-import { shop, work } from '../server/line.js';
+import { work } from '../server/line.js';
+import { shop } from '../server/shop.js';
 import { json, Stop } from '../server/web.js';
 
 async function pic(name) {

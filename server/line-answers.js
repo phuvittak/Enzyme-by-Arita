@@ -34,16 +34,31 @@ const HAND = new Set(['wholesale', 'returns']);
 // เรื่องของสินค้าบอกหัวข้อก่อน ลูกค้าจะได้รู้ว่าคำตอบหมายถึงสินค้าใด
 const said = (x, f) => (f.g === 'order' ? '' : f.q + '\n\n') + x.Answers.fill(f.a);
 
-// คืน { text, list, cats, track, hand, care, quick } หรือ null เมื่อต้องให้แอดมินตอบ
+const unpriced = (x, l) => l.some((p) => !x.S.priced(p).length);
+const prices = (x, l) => l.map((p) => `${p.name}\n` + (x.S.priced(p).map((i) => `${[i.group, i.label].filter(Boolean).join(' ')} ${C.baht(i.price)} บาท`).join('\n') || 'ร้านอยู่ระหว่างกำหนดราคา แอดมินจะแจ้งในแชทนี้')).join('\n\n');
+
+// คืน { text, list, cats, track, hand, care, quick, need } หรือ null เมื่อต้องให้แอดมินตอบ
+// need = ตอบแล้วแต่แอดมินยังต้องตอบต่อ hand = ตอบจบแล้ว ข้อความถัดไปเป็นของแอดมิน
 // mute = เรื่องที่รู้ว่าระบบไม่มีข้อมูล ให้แอดมินตอบ (รายการ TO_SHOP ใน webapp/data/faq.js)
 export function look(x, t) {
   const A = x.Answers, r = A.find(t, { max: 1, sure: true }), f = r.faq && r.faq[0]; if (r.own) return { text: r.own };
-  if (r.shop && r.shop.a) return { text: A.fill(r.shop.a) + '\nแอดมินจะตอบกลับในแชทนี้', care: true, hand: true };
+  if (r.shop && r.shop.a) return { text: A.fill(r.shop.a) + '\nแอดมินจะตอบกลับในแชทนี้', care: true, hand: true, need: true };
   if (f && f.care) return { text: said(x, f), care: true }; if (ADMIN.test(t)) return null;
-  if (r.prices) return { text: r.prices.map((p) => { const v = x.S.priced(p); return `${p.name}\n` + (v.length ? v.map((i) => `${[i.group, i.label].filter(Boolean).join(' ')} ${C.baht(i.price)} บาท`).join('\n') : 'ร้านอยู่ระหว่างกำหนดราคา แอดมินจะแจ้งในแชทนี้'); }).join('\n\n'), list: r.prices, price: true };
+  if (r.prices) return { text: prices(x, r.prices), need: unpriced(x, r.prices), list: r.prices, price: true };
   const b = bare(t), named = BUY.test(t) ? A.named(t) : b.length > 2 || /^k5$/i.test(b) ? A.search(b) : [];
   if (named.length && !(ASKING.test(t) && !BUY.test(t))) return { text: 'กดเลือกจำนวนในการ์ดได้เลย', list: named.slice(0, 6) };
   if (r.shop) return { mute: true }; if (!f) return null; if (HERE[f.id] && !(f.id === 'how-order' && x.S.brand().membersOnly)) return HERE[f.id](x, t);
   const one = f.p && f.p.length === 1 && x.S.product(f.p[0]), cat = f.g !== 'order' && C.shownCats(x).some((c) => c.id === f.g);
   return { text: said(x, f), hand: HAND.has(f.id), quick: one && !one.hidden ? C.post('ดูสินค้านี้', 'see|' + one.id) : cat ? C.post('ดูสินค้าหมวดนี้', 'cat|' + f.g) : home };
+}
+
+// แชทในเว็บ: text คือคำตอบอัตโนมัติที่ลูกค้าเห็น (ชุดเดียวกับ askResult ใน webapp/js/shop.js)
+// ok คือตอบตรงเรื่องชัดเจนแล้ว ถ้าเป็นเพียงคำตอบที่คล้าย หรือเป็นเรื่องของร้าน หลังบ้านยังขึ้นว่ารอตอบ
+export function webReply(x, t) {
+  const A = x.Answers, r = A.find(t, { max: 1 }), f = r.faq && r.faq[0], sure = f && A.find(t, { max: 1, sure: true }).faq;
+  if (r.own) return { text: r.own, ok: true }; const mine = ADMIN.test(t);
+  if (r.prices) return { text: prices(x, r.prices), ok: !mine && !unpriced(x, r.prices) };
+  if (f) return { text: `${f.q}\n${A.fill(f.a)}`, ok: !mine && !!sure && sure[0].id === f.id && !(f.id === 'contact' && !HERE.contact(x, t)) };
+  if (r.shop) return { text: r.shop.a ? A.fill(r.shop.a) + '\nร้านจะตอบกลับในแชทนี้' : '', ok: false };
+  return r.products ? { text: 'สินค้าที่เกี่ยวข้อง\n' + r.products.map((p) => p.name).join('\n'), ok: !mine && !(ASKING.test(t) && !BUY.test(t)) } : { text: '', ok: false };
 }

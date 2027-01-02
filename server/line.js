@@ -9,24 +9,17 @@ import * as C from './line-cards.js';
 import { nameOf, photo, reply } from './line-api.js';
 import { ASKED, gone, idOf, note, stateKey } from './line-desk.js';
 import { qrPic, slipOf } from './line-pics.js';
-import { fileOf, months, open, thai } from './logic.js';
+import { fileOf, months, thai } from './logic.js';
 import { attachSlip, place, readForm } from './orders.js';
+import { shop } from './shop.js';
 import { districts, match, provinces, readAddress, readAll, readPhone, subdistricts, zipOf } from './thai.js';
-import { limit, SHOP_COPY, Stop } from './web.js';
+import { limit, Stop } from './web.js';
 
 const DAY = 864e5, KEEP = 30 * 86400, GREET = 3 * DAY, LINES = 40;
 // ช่วงที่แอดมินคุยเอง ระบบไม่ตอบแทรก: หลังส่งสลิป 7 วัน, หลังถามเรื่องที่ไม่มีคำตอบ 1 วันนับจากข้อความล่าสุดของลูกค้า, หลังขอคุยกับแอดมิน (req) หรือแอดมินรับแชทในหลังบ้าน (adm) จนกว่าแอดมินจะปิดแชท (server/line-desk.js)
 // ลูกค้ากดเลือกสินค้าเมื่อไรระบบกลับมาตอบ ยกเว้นแอดมินรับแชทอยู่ ปุ่มยังใช้ได้แต่ข้อความที่พิมพ์เป็นของแอดมิน
 const PAID = 7 * DAY, CHAT = DAY, held = (s) => s.until > Date.now(), hold = (s, span) => { s.until = Math.max(s.until || 0, Date.now() + span); };
 const later = (s) => hold(s, s.adm || s.req ? ASKED : CHAT), wake = (s) => { if (!s.adm) { s.until = 0; s.req = false; } };
-
-// ---------- ข้อมูลร้าน ----------
-// ใช้สำเนาที่จำไว้ ไม่ต้องอ่านที่เก็บข้อมูลทุกข้อความ ร้านแก้ราคาแล้วสำเนาถูกล้างทันที (purge ใน server/web.js)
-export async function shop(fresh) {
-  const c = getCache(); let d = fresh ? null : await c.get(SHOP_COPY).catch(() => null);
-  if (!d) { const { brand, products, replies, dataVersion } = open(await read('shop')).dump(); d = { brand, products, replies, dataVersion }; await c.set(SHOP_COPY, d, { ttl: 3600 }).catch((e) => console.error('line shop', e.message)); }
-  return open(Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)), true);
-}
 
 // ---------- ลำดับคำถาม ตรงกับหน้าสั่งซื้อบนเว็บ ----------
 function steps(x, f) {
@@ -129,7 +122,7 @@ async function slip(x, s, user, msg) {
     // สลิปไม่ผ่าน บอกเหตุผล ส่งใหม่ได้ทันที และแอดมินเห็นรูปนี้ในแชทอยู่แล้ว
     const no = { 'slip-noqr': 'ไม่พบ QR ของสลิปในรูปนี้ กรุณาส่งรูปสลิปเต็มใบจากแอปธนาคารที่ไม่ถูกตัดหรือเบลอ', 'slip-used': 'สลิปใบนี้เคยใช้กับคำสั่งซื้ออื่นแล้ว', 'slip-old': () => `สลิปนี้โอนก่อนเวลาที่จองไว้\nสลิปโอน ${C.stamp(e.more.slipAt)}\nคำสั่งซื้อจองเวลาไว้ ${C.stamp(e.more.orderAt)}`, 'slip-fake': 'ธนาคารไม่พบรายการโอนของสลิปนี้', 'slip-to': 'สลิปนี้โอนเข้าบัญชีอื่น ไม่ใช่บัญชีของร้าน' }[e.message];
     if (no) { s.owe = id; s.step = 'slip'; return [C.say(`${typeof no === 'function' ? no() : no}\n\nถ้าโอนให้คำสั่งซื้อ ${id} แล้วจริง กดคุยกับแอดมิน แอดมินจะตรวจรูปนี้ให้`, C.quick({ type: 'cameraRoll', label: 'เลือกรูปสลิป' }, TALK, HOME))]; }
-    s.owe = ''; s.step = ''; hold(s, CHAT);
+    s.owe = ''; s.step = ''; hold(s, CHAT); if (e.message !== 'slip-closed') x.need = true;
     return [C.say(e.message === 'slip-closed' ? `ร้านยืนยันคำสั่งซื้อ ${id} แล้ว ไม่ต้องส่งสลิปเพิ่ม` : e.message === 'gone' ? 'ไม่พบคำสั่งซื้อนี้ในระบบ แอดมินจะตรวจรูปนี้ให้ในแชท' : `แอดมินจะตรวจสลิปของคำสั่งซื้อ ${id} จากรูปในแชทนี้ กรุณารอสักครู่`, C.quick(HOME))];
   }
   s.owe = ''; s.step = ''; s.sent = { id, at: Date.now() }; hold(s, PAID);
@@ -147,21 +140,22 @@ async function track(x, s, user) {
 // ---------- ตอบคำถามทั่วไป ----------
 // คืน null เมื่อไม่มีคำตอบที่ตรง
 async function ask(x, s, user, t) {
-  const r = look(x, t); if (!r || r.mute) return null; if (r.track) return track(x, s, user); if (r.hand) { x.need = true; hold(s, CHAT); }
+  const r = look(x, t); if (!r || r.mute) return null; if (r.track) return track(x, s, user); if (r.need) x.need = true; if (r.hand) hold(s, CHAT);
   if (r.care) return [C.say(r.text, C.quick(TALK))]; const q = C.quick(s.cart.length ? CART : null, r.quick || HOME, TALK);
   if (r.list || r.cats) s.hi = Date.now(); return r.list ? [C.say(r.text), ...C.items(x, r.list, 'สินค้า', q)] : r.cats ? [C.say(r.text), C.cats(x, q)] : [C.say(r.text, q)];
 }
+// x.need = ต้องให้ร้านตอบ หลังบ้านขึ้นเลขแดง: ระบบไม่ได้ตอบ ระบบบอกว่าแอดมินจะตอบ หรือลูกค้าคุยกับแอดมินอยู่ เรื่องที่ระบบตอบจบแล้วไม่ตั้ง
 // ไม่มีคำตอบ บอกครั้งเดียวว่าแอดมินจะตอบ แล้วเงียบให้แอดมินคุย
 function pass(x, s, ...buttons) { const on = held(s); x.need = true; later(s); return on ? [] : [C.say(x.S.replies().none.trim() || 'ขอบคุณสำหรับข้อความ แอดมินจะตอบกลับในแชทนี้', C.quick(...buttons, HOME))]; }
 // ถามระหว่างกรอกข้อมูล ตอบสั้น ๆ แล้วถามข้อเดิมต่อ การสั่งซื้อไม่หลุด
-function aside(x, t) { const r = ASKING.test(t) && look(x, t); if (r && (r.hand || r.mute)) x.need = true; if (r && r.mute) return 'เรื่องนี้แอดมินจะตอบในแชทนี้'; return r && !r.track && (!r.list || r.price) ? r.text : ''; }
+function aside(x, t) { const r = ASKING.test(t) && look(x, t); if (r && (r.need || r.mute)) x.need = true; if (r && r.mute) return 'เรื่องนี้แอดมินจะตอบในแชทนี้'; return r && !r.track && (!r.list || r.price) ? r.text : ''; }
 
 // ---------- หน้าแรก แอดมิน สมาชิก ----------
 function home(x, s, hi) {
   s.step = ''; wake(s); s.hi = Date.now(); const own = x.S.replies().hi.trim(), n = s.cart.reduce((a, l) => a + l.qty, 0);
   return [hi ? C.welcome(x, own || `ยินดีต้อนรับสู่${/^ร้าน/.test(x.S.brand().name) ? '' : 'ร้าน '}${x.S.brand().name}\nเลือกหมวดสินค้าได้เลย เลื่อนซ้ายหรือขวาเพื่อดูหมวดอื่น หรือพิมพ์คำถามในแชทนี้`) : C.say('เลือกหมวดสินค้า เลื่อนซ้ายหรือขวาได้'), C.cats(x, C.quick(n ? C.post(`ตะกร้า ${n} ชิ้น`, 'cart', 'ดูตะกร้า') : null, owes(s), TALK))];
 }
-function talk(x, s, text) { s.step = s.owe ? 'slip' : ''; s.req = true; x.need = true; hold(s, ASKED); const tel = x.S.brand().phone; return [C.say(text || `พิมพ์ข้อความไว้ในแชทนี้ได้เลย แอดมินจะตอบกลับที่นี่${tel ? `\nหรือโทร ${tel}` : ''}`, C.quick(HOME, s.cart.length ? CART : null, owes(s)))]; }
+function talk(x, s, text) { s.step = s.owe ? 'slip' : ''; s.req = true; x.need = text ? true : 'talk'; hold(s, ASKED); const tel = x.S.brand().phone; return [C.say(text || `พิมพ์ข้อความไว้ในแชทนี้ได้เลย แอดมินจะตอบกลับที่นี่${tel ? `\nหรือโทร ${tel}` : ''}`, C.quick(HOME, s.cart.length ? CART : null, owes(s)))]; }
 const members = (x) => [C.visit('ร้านเปิดให้สั่งซื้อเฉพาะสมาชิก กรุณาสมัครและสั่งซื้อที่เว็บไซต์ของร้าน', 'เปิดเว็บไซต์', x.base + '/#shop')];
 
 const good = (x, pid, vid) => { const p = x.S.product(pid), v = x.S.variant(p, vid); return p && !p.hidden && x.S.canBuy(p, v) ? { p, v } : null; };
@@ -220,7 +214,8 @@ async function press(x, s, user, data) {
 }
 
 // ตรวจใบสรุปหรือรอโอนอยู่: ตอบเฉพาะที่ถามชัดเจน นอกนั้นส่งต่อแอดมินครั้งเดียว
-function extra(x, s, t, back) { if (held(s) || nod(t)) return held(s) ? pass(x, s) : []; const tell = aside(x, t); return tell ? [C.say(tell, C.quick(back, TALK))] : pass(x, s, back); }
+const quiet = (s, t) => nod(t) && !s.adm && !s.req; // ขอบคุณหรือรับคำระหว่างรอ เช่นหลังส่งสลิป ไม่ต้องให้ร้านตอบ
+function extra(x, s, t, back) { if (held(s) || nod(t)) return held(s) && !quiet(s, t) ? pass(x, s) : []; const tell = aside(x, t); return tell ? [C.say(tell, C.quick(back, TALK))] : pass(x, s, back); }
 
 // ---------- ข้อความที่พิมพ์ ----------
 const WORD = [[/^(เมนู|หน้าแรก|เริ่ม|สินค้า|ดูสินค้า|เลือกสินค้า|สินค้าทั้งหมด|หมวด|หมวดหมู่|สั่ง|สั่งซื้อ|สั่งซื้อสินค้า|สั่งของ|ซื้อของ|menu|shop|start)$/i, 'home'], [/^(ตะกร้า|ดูตะกร้า|ตะกร้าสินค้า|cart)$/i, 'cart'], [/^(ติดตามคำสั่งซื้อ|ติดตามพัสดุ|เช็[คก]สถานะ|สถานะคำสั่งซื้อ|คำสั่งซื้อของฉัน)$/, 'track'], [/^(ยกเลิกการสั่งซื้อ|หยุด|cancel)$/i, 'stop'], [/^(แอดมิน|เจ้าหน้าที่|admin|(ขอ|อยาก|ต้องการ|รบกวน|ช่วย|ให้|\s)*(ขอ|คุย|ติดต่อ|สอบถาม|ปรึกษา|ถาม|เรียก|ตาม)\s*(กับ|กะ)?\s*(แอดมิน|เจ้าหน้าที่|พนักงาน|admin)(หน่อย|ได้ไหม|ได้มั้ย|ด้วย|ที|ค่ะ|คะ|ครับ|คับ|นะ|\s)*)$/i, 'talk']];
@@ -263,13 +258,13 @@ export async function answer(x, s, e) {
   if (e.type === 'follow') return home(x, s, true);
   if (e.type === 'postback') return press(x, s, user, String((e.postback && e.postback.data) || ''));
   if (e.type !== 'message') return []; const m = e.message || {};
-  if (m.type === 'image') { x.need = true; return slip(x, s, user, m); } if (['audio', 'video', 'file', 'location'].includes(m.type)) return pass(x, s); if (m.type !== 'text') return [];
+  if (m.type === 'image') return slip(x, s, user, m); if (['audio', 'video', 'file', 'location'].includes(m.type)) return pass(x, s); if (m.type !== 'text') return [];
   const t = String(m.text || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim(); if (!t) return [];
   const sos = urgent(x, t); if (sos) { x.need = true; later(s); return [C.say(sos, C.quick(s.step && s.step !== 'slip' ? C.post('กลับไปสั่งซื้อ', 'go') : null, TALK))]; }
   const word = WORD.find(([re]) => re.test(t)); if (word) return press(x, s, user, word[1]); if (t === 'ยกเลิก' && s.step && s.step !== 'slip') return press(x, s, user, 'stop');
   const c = C.shownCats(x).find((k) => k.name === t); if (c) return press(x, s, user, 'cat|' + c.id);
   const r = s.step ? typed(x, s, t) : null; if (r) return r;
-  if (held(s)) return pass(x, s); const first = !s.hi || now - s.hi > GREET; if (hello(t)) return home(x, s, first); if (nod(t)) return first ? home(x, s, true) : [];
+  if (held(s)) return quiet(s, t) ? [] : pass(x, s); const first = !s.hi || now - s.hi > GREET; if (hello(t)) return home(x, s, first); if (nod(t)) return first ? home(x, s, true) : [];
   const out = await ask(x, s, user, t); if (out) return out;
   // ทักมาครั้งแรกด้วยเรื่องที่ไม่มีคำตอบ ส่งต่อแอดมินและแนะนำหมวดสินค้าระหว่างรอ
   const wait = pass(x, s); if (!first) return wait; s.hi = now; return [C.say(wait[0].text + '\nระหว่างรอ เลือกดูสินค้าตามหมวดได้เลย'), C.cats(x, C.quick(owes(s), TALK))];
@@ -291,7 +286,7 @@ async function one(box, base, e) {
     out = [C.say('ระบบขัดข้องชั่วคราว กรุณากดอีกครั้ง หรือพิมพ์ข้อความไว้ แอดมินจะตอบกลับ', C.quick(HOME, TALK))]; x.need = true;
   }
   out = e.replyToken ? out.slice(0, 5) : []; if (out.length) await reply(box, e.replyToken, out).catch((err) => { console.error('line reply', err.message); out = []; x.need = true; }); // ตอบไม่สำเร็จ ให้แอดมินเห็นและตอบแทน
-  await note(x, e, s, out, !!x.need);
+  await note(x, e, s, out, x.need);
 }
 export async function work(box, base, events) {
   await Promise.all((Array.isArray(events) ? events : []).filter((e) => e && e.mode !== 'standby' && e.source && e.source.type === 'user' && /^U[0-9a-f]{32}$/.test(e.source.userId || '') && ['message', 'postback', 'follow', 'unsend', 'unfollow'].includes(e.type))

@@ -287,12 +287,13 @@ window.Store = (function () {
   function setAskDone(all) { return set('askDone', all); }
 
   // ---------- ข้อความจากลูกค้าในเว็บ (เว็บจริงเท่านั้น เก็บบนเซิร์ฟเวอร์ ดู api/chat.js) ----------
-  // แต่ละบทสนทนา { k กุญแจ, name, phone, at, wait จำนวนข้อความที่ร้านยังไม่ได้ตอบ, done ปิดแล้ว, m: [{ w: 'c' ลูกค้า | 's' ร้าน, t, at }] }
-  // แชท LINE อยู่ในรายการเดียวกัน มี src: 'line', hold แอดมินคุยเอง และ w: 'b' ระบบตอบ (server/line-desk.js)
+  // แต่ละบทสนทนา { k กุญแจ, name, phone, at, wait จำนวนข้อความที่ร้านยังไม่ได้ตอบ, done ปิดแล้ว, m: [{ w: 'c' ลูกค้า | 's' ร้าน | 'b' ระบบตอบ, t, at, n ยังไม่มีใครตอบ }] }
+  // แชท LINE อยู่ในรายการเดียวกัน มี src: 'line', hold แอดมินคุยเอง (server/line-desk.js)
   function chats() { return get('chat', []); }
   function talk(k, f) { var l = copy(chats()), t = l.find(function (x) { return x.k === k; }); if (t) { f(t); set('chat', l.filter(function (x) { return !x.gone; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; })); } }
-  function chatReply(k, text, at) { talk(k, function (t) { t.m.push({ w: 's', t: text, at: at }); t.at = at; t.wait = 0; delete t.done; }); }
-  function chatClose(k) { talk(k, function (t) { t.wait = 0; t.done = true; }); }
+  function told(t) { t.wait = 0; t.m.forEach(function (x) { delete x.n; }); }
+  function chatReply(k, text, at) { talk(k, function (t) { told(t); t.m.push({ w: 's', t: text, at: at }); t.at = at; delete t.done; }); }
+  function chatClose(k) { talk(k, function (t) { told(t); t.done = true; }); }
   function chatRemove(k) { talk(k, function (t) { t.gone = true; }); }
 
   // ---------- สมาชิก (หลังบ้านของเว็บจริง) ----------

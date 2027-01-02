@@ -13,7 +13,7 @@ window.Admin = (function () {
   function head() {
     var b = S.brand();
     var out = Net.on ? '<button type="button" data-leave>' + icon('back', 20) + 'ออกจากระบบ</button>' : '', who = Net.who();
-    return '<div class="sidebar"><div class="sbh"><a class="logo" href="#admin">' + U.mark(b, 46) + '<span>' + esc(b.name) + '</span></a><button type="button" class="ib burger" data-burger aria-expanded="false" aria-controls="sb-nav" aria-label="เมนู"><i></i><i></i><i></i></button></div><p class="sbt">ระบบหลังร้าน</p><div class="sbb" id="sb-nav"><nav aria-label="เมนูหลังบ้าน">' + menu().map(function (m) {
+    return '<div class="sidebar"><div class="sbh"><a class="logo" href="#admin">' + U.mark(b, 46) + '<span>' + esc(b.name) + '</span></a><button type="button" class="ib burger" data-burger aria-expanded="false" aria-controls="sb-nav" aria-label="เมนู"><i></i><i></i><i></i><b class="mnb" hidden></b></button></div><p class="sbt">ระบบหลังร้าน</p><div class="sbb" id="sb-nav"><nav aria-label="เมนูหลังบ้าน">' + menu().map(function (m) {
       return '<a href="#admin' + (m[0] ? '-' + m[0] : '') + '" data-menu="' + m[0] + '">' + icon(m[1], 20) + '<span>' + (m[0] === 'products' && !counts() ? 'สินค้า' : m[2]) + '</span><b class="cnt" data-badge="' + m[0] + '"></b></a>';
     }).join('') + '</nav><div class="sbf"><p>' + (who.owner ? 'แอดมิน' : 'พนักงาน') + '<b>' + esc(who.owner ? 'เจ้าของร้าน' : who.name) + '</b></p><a href="#home">' + icon('store', 20) + 'ดูหน้าร้าน</a>' + out + '</div></div></div>';
   }
@@ -25,6 +25,9 @@ window.Admin = (function () {
     var on; document.querySelectorAll('[data-menu]').forEach(function (a) { if (a.dataset.menu === sub) { a.setAttribute('aria-current', 'page'); on = a; } else a.removeAttribute('aria-current'); });
     var n = S.orders().filter(function (o) { return o.status === 'new'; }).length, m = missing().filter(function (x) { return !x.done; }).length;
     var set = function (k, v) { var e = document.querySelector('[data-badge="' + k + '"]'); if (e) e.textContent = v || ''; }; set('orders', n); set('buy', Net.can('buy') ? window.Office.waiting() : 0); set('missing', m); set('chat', S.chats().reduce(function (k, t) { return k + (t.wait ? 1 : 0); }, 0));
+    // ปุ่มเมนูบนมือถือรวมคำสั่งซื้อใหม่กับแชทที่รอตอบ เฉพาะเมนูที่คนนี้เห็น
+    var sum = ['orders', 'chat'].reduce(function (k, x) { var e = document.querySelector('[data-badge="' + x + '"]'); return k + (e ? +e.textContent || 0 : 0); }, 0), b = document.querySelector('.mnb');
+    if (b) { b.hidden = !sum; b.textContent = sum > 99 ? '99+' : sum || ''; b.parentNode.setAttribute('aria-label', sum ? 'เมนู มีงานรออยู่ ' + sum + ' รายการ' : 'เมนู'); }
     burger(false);
   }
   function page(sub) {
@@ -438,6 +441,8 @@ window.Admin = (function () {
   function ago(iso) { var n = daysAgo(iso), d = new Date(iso); return n < 1 ? clock(iso) : n === 1 ? 'เมื่อวาน' : n < 7 ? 'วัน' + WDAY[d.getDay()] : d.getDate() + '/' + (d.getMonth() + 1) + '/' + two((d.getFullYear() + 543) % 100); }
   function dayLine(iso) { var n = daysAgo(iso); return n < 1 ? 'วันนี้' : n === 1 ? 'เมื่อวาน' : 'วัน' + WDAY[new Date(iso).getDay()] + 'ที่ ' + U.date(iso); }
   function brief(x) { return (x.w === 's' ? 'ร้าน: ' : x.w === 'b' ? 'ระบบ: ' : '') + (x.t || 'ส่งรูป').replace(/\[การ์ด\] /g, '').replace(/\s+/g, ' '); }
+  // ข้อความล่าสุดที่ยังไม่มีใครตอบ รายชื่อแสดงข้อความนี้แทนคำตอบของระบบที่ตามมาทีหลัง
+  function pend(t) { return t.m.filter(function (x) { return x.n; }).pop() || t.m.filter(function (x) { return x.w === 'c'; }).pop(); }
   // อ่านถึงไหนแล้วจำแยกในแต่ละเครื่อง เปิดหน้านี้ครั้งแรกถือว่าอ่านข้อความเก่าแล้ว ส่วนข้อความที่ยังไม่ได้ตอบขึ้นตัวเลขแดงเสมอ
   function seenAt() { var s = S.get('inboxSeen'); if (!s) S.set('inboxSeen', s = { '*': new Date().toISOString() }); return s; }
   function unread(t) { var s = seenAt(), a = s[t.k] > s['*'] ? s[t.k] : s['*']; return t.m.some(function (x) { return x.w === 'c' && x.at > a; }); }
@@ -446,11 +451,11 @@ window.Admin = (function () {
   function talkHtml(t) {
     var day = '', side = '', face = faceOf(t);
     return t.m.map(function (x, i) {
-      var nx = t.m[i + 1], d = dayLine(x.at), h = d !== day ? '<li class="day"><span>' + d + '</span></li>' : '', first = h || side !== x.w, last = !nx || nx.w !== x.w || clock(nx.at) !== clock(x.at) || daysAgo(nx.at) !== daysAgo(x.at); day = d; side = x.w;
+      var nx = t.m[i + 1], d = dayLine(x.at), h = d !== day ? '<li class="day"><span>' + d + '</span></li>' : '', first = h || side !== x.w, last = !nx || x.n || nx.n || nx.w !== x.w || clock(nx.at) !== clock(x.at) || daysAgo(nx.at) !== daysAgo(x.at); day = d; side = x.w;
       var say = function (s, c) { return '<p' + (c ? ' class="' + c + '"' : '') + '>' + esc(s).replace(/\n/g, '<br>') + '</p>'; }, parts = [], buf = [], flush = function () { if (buf.length) parts.push(say(buf.join('\n').trim())); buf = []; };
       if (x.img) parts.push('<button type="button" class="pic" data-act="zoom" aria-label="ดูรูปขนาดใหญ่"><img src="' + esc(x.img) + '" alt="รูปที่ส่ง"></button>');
       if (x.w === 'b') { (x.t || '').split('\n').forEach(function (s) { var c = /^\[การ์ด\] (.*)$/.exec(s), q = /^\[รูป (.*)\]$/.exec(s); if (!c && !q) return buf.push(s); flush(); parts.push('<p class="card">' + icon(q ? 'grid' : 'list', 20) + '<span>' + esc((c || q)[1]) + '</span></p>'); }); flush(); } else if (x.t) parts.push(say(x.t, x.tap ? 'tap' : ''));
-      return h + '<li class="' + ({ c: 'c', s: 's', b: 's b' }[x.w] || 'c') + (first ? ' f' : '') + '">' + (x.w === 'c' && first ? face : '') + '<div>' + parts.join('') + '</div>' + (last ? '<small>' + (x.w === 'b' ? 'ระบบ<br>' : '') + '<time datetime="' + esc(x.at) + '">' + clock(x.at) + '</time></small>' : '') + '</li>';
+      return h + '<li class="' + ({ c: 'c', s: 's', b: 's b' }[x.w] || 'c') + (first ? ' f' : '') + '">' + (x.w === 'c' && first ? face : '') + '<div>' + parts.join('') + '</div>' + (last ? '<small>' + (x.w === 'b' ? 'ระบบ<br>' : x.n ? '<b class="noan">ยังไม่ได้ตอบ</b><br>' : '') + '<time datetime="' + esc(x.at) + '">' + clock(x.at) + '</time></small>' : '') + '</li>';
     }).join('');
   }
   function chatPage() {
@@ -467,7 +472,7 @@ window.Admin = (function () {
         function find() { return S.chats().find(function (x) { return x.k === cb.k; }); }
         function put(e, h) { if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
         function row(t) {
-          var x = t.m[t.m.length - 1] || { t: '', w: 'c' }, nu = !t.wait && t.k !== cb.k && unread(t), tag = isLine(t) ? (t.hold ? 'แอดมินคุยอยู่' : '') : t.done ? 'ปิดแล้ว' : '';
+          var x = (t.wait && pend(t)) || t.m[t.m.length - 1] || { t: '', w: 'c' }, nu = !t.wait && t.k !== cb.k && unread(t), tag = isLine(t) ? (t.hold ? 'แอดมินคุยอยู่' : '') : t.done ? 'ปิดแล้ว' : '';
           return '<li><button type="button" data-act="talk" data-talk="' + esc(t.k) + '"' + (t.k === cb.k ? ' aria-current="true"' : '') + (t.wait || nu ? ' class="new"' : '') + '><span class="cvf">' + faceOf(t) + '<i class="' + (isLine(t) ? 'inb-l' : 'inb-w') + '">' + (isLine(t) ? 'LINE' : 'เว็บ') + '</i></span><span class="cvn"><b>' + esc(whoIs(t)) + '</b><span>' + esc(brief(x)) + '</span></span><span class="cvt"><time>' + ago(t.at) + '</time>' +
             (t.wait ? '<em aria-label="ยังไม่ได้ตอบ ' + t.wait + ' ข้อความ">' + (t.wait > 99 ? '99+' : t.wait) + '</em>' : nu ? '<u><span class="vh">ยังไม่ได้อ่าน</span></u>' : tag ? '<small>' + tag + '</small>' : '') + '</span></button></li>';
         }
@@ -480,7 +485,7 @@ window.Admin = (function () {
         }
         function state(t) {
           var ln = isLine(t), b = function (act, text) { return '<button type="button" data-act="' + act + '">' + text + '</button>'; };
-          return ln ? (t.off ? '<span>ลูกค้าบล็อก LINE ของร้านแล้ว ข้อความจะส่งไม่ถึง</span>' : t.hold ? '<span>' + (t.wait ? 'ลูกค้ารอแอดมินตอบ' : 'แอดมินคุยเอง ระบบหยุดตอบ') + '</span>' + b('free', 'ปิดแชท') : '<span>ระบบตอบอยู่ พิมพ์ตอบแล้วระบบจะหยุด</span>' + b('take', 'แอดมินคุยเอง')) : '<span>' + (t.wait ? 'ลูกค้ารอคำตอบจากร้าน' : t.done ? 'ปิดแชทแล้ว' : 'ตอบแล้ว') + '</span>' + (t.done && !t.wait ? '' : b('close', 'ปิดแชท'));
+          return ln ? (t.off ? '<span>ลูกค้าบล็อก LINE ของร้านแล้ว ข้อความจะส่งไม่ถึง</span>' : t.hold ? '<span>' + (t.wait ? 'ลูกค้ารอแอดมินตอบ' : 'แอดมินคุยเอง ระบบหยุดตอบ') + '</span>' + b('free', 'ปิดแชท') : '<span>' + (t.wait ? 'มีข้อความที่ยังไม่ได้ตอบ' : 'ระบบตอบอยู่ พิมพ์ตอบแล้วระบบจะหยุด') + '</span>' + b('take', 'แอดมินคุยเอง')) : '<span>' + (t.wait ? 'ลูกค้ารอคำตอบจากร้าน' : t.done ? 'ปิดแชทแล้ว' : (t.m[t.m.length - 1] || {}).w === 'b' ? 'ระบบตอบแล้ว' : 'ตอบแล้ว') + '</span>' + (t.done && !t.wait ? '' : b('close', 'ปิดแชท'));
         }
         function quota() { var r = cb.rest, n = r && r.max != null ? Math.max(0, r.max - r.used) : null; return n == null ? null : n; }
         function more(t) {
@@ -502,7 +507,9 @@ window.Admin = (function () {
           put(box.querySelector('.cn'), n ? '<span class="vh">รอตอบอีก </span>' + n : ''); put(box.querySelector('.cf'), faceOf(t)); put(box.querySelector('.cw'), esc(whoIs(t))); put(box.querySelector('.cs'), state(t)); put(box.querySelector('.cmn'), more(t)); box.querySelector('#tk-er').textContent = cb.err;
           tel.hidden = !t.phone; if (t.phone) tel.href = 'tel:' + t.phone.replace(/[^\d+]/g, '');
           var m = t.m.map(function (x) { return !x.pic ? x : cb.pic[x.pic] ? Object.assign({}, x, { img: cb.pic[x.pic] }) : Object.assign({}, x, { t: cb.pic[x.pic] === 0 ? 'ส่งรูป เปิดดูได้ในแอป LINE' : 'กำลังโหลดรูป' }); }), fresh = !g.dataset.h, mine = m.length && m[m.length - 1].w === 's' && g.dataset.at !== t.at, end = fresh || mine || low(g);
-          put(g, talkHtml(Object.assign({}, t, { m: m }))); g.dataset.at = t.at; if (end) g.scrollTop = g.scrollHeight; readIt(t); if (isLine(t)) pics(t);
+          put(g, talkHtml(Object.assign({}, t, { m: m }))); g.dataset.at = t.at; if (end) g.scrollTop = g.scrollHeight;
+          // เปิดแชทที่มีข้อความค้าง เลื่อนไปที่ข้อความนั้นก่อน เพราะระบบอาจตอบเรื่องอื่นต่อท้ายไปแล้ว
+          var gap = fresh && t.wait && g.querySelector('.noan'), up = gap ? gap.closest('li').getBoundingClientRect().top - g.getBoundingClientRect().top : 0; if (up < 0) g.scrollTop += up - 50; readIt(t); if (isLine(t)) pics(t);
         }
         // ช่องพิมพ์สูงตามข้อความ และแชทเต็มจอหดตามแป้นพิมพ์ของมือถือ
         function grow() { var r = box.querySelector('#tk-r'); if (!r) return; r.style.height = 'auto'; r.style.height = Math.min(140, r.scrollHeight + 2) + 'px'; box.querySelector('.go').classList.toggle('off', !r.value.trim()); }

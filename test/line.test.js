@@ -1,6 +1,7 @@
 // ทดสอบร้านใน LINE ตั้งแต่ทักครั้งแรกจนส่งสลิป ใช้เซิร์ฟเวอร์ LINE จำลอง ไม่ส่งออกไปจริง
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getCache } from '@vercel/functions';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -53,6 +54,7 @@ let ev = 0; const event = (x, user = U) => ({ mode: 'active', timestamp: Date.no
 async function got(x, user) { sent.length = 0; assert.equal(await hook([event(x, user)]), 200); return [...sent]; }
 const type = (text, user) => got({ type: 'message', message: { type: 'text', id: '1', text } }, user), tap = (data, user) => got({ type: 'postback', postback: { data } }, user), photo = async (user, x) => { slipImage = await slipBuf(x); return got({ type: 'message', message: { type: 'image', id: '77', contentProvider: { type: 'line' } } }, user); };
 const all = (x) => JSON.stringify(x), datas = (x) => [...all(x).matchAll(/"data":"([^"]+)"/g)].map((m) => m[1]), orders = async () => Object.values((await admin('load')).orders).flat();
+const text = (r) => r.map((m) => m.text || m.altText).join('\n');
 const ADDR = { name: 'สมชาย ใจดี', phone: '0812345678' };
 
 test('เชื่อมบัญชี: ต้องเป็นเจ้าของ รหัสผิดไม่บันทึก ต่อแล้วตั้ง webhook เมนู และไอดีให้', async () => {
@@ -93,17 +95,28 @@ test('สั่งซื้อครบขั้นตอน: ตะกร้า
   const t = await (await api.track.fetch(new Request('http://shop.test/api/track', { method: 'POST', headers: { host: 'shop.test', origin: 'http://shop.test', 'content-type': 'application/json' }, body: JSON.stringify({ list: [{ id: real, phone: ADDR.phone }] }) }))).json(); assert.equal(t.orders[0].id, real); assert.ok(!all(t).includes(U) && !all(t).includes('อุ๋ย'));
 });
 test('ซื้อซ้ำไม่ต้องกรอกใหม่ ราคาเปลี่ยนระหว่างสั่งต้องให้ตรวจก่อน', async () => {
-  await tap('add|k5-3|7|1'); let r = await tap('go'); assert.ok(all(r).includes(ADDR.name) && all(r).includes('1,100 บาท')); const ok = datas(r).find((d) => d.startsWith('ok|'));
+  await tap('add|k5-3|7|1'); let r = await tap('go'); assert.match(text(r), /จัดส่งที่ไหน/); assert.ok(all(r).includes('99/1 หมู่ 5 ต.ในเมือง') && all(r).includes(ADDR.phone)); r = await tap(datas(r).find((d) => d.startsWith('use|'))); assert.ok(all(r).includes(ADDR.name) && all(r).includes('1,100 บาท')); const ok = datas(r).find((d) => d.startsWith('ok|'));
   await act(['saveProduct', 'k5-3', { variants: [{ id: '7', label: '7 ซอง', price: 1111 }, { id: '30', label: '30 ซอง', price: 4500 }] }]); r = await tap(ok); assert.match(r[0].text, /ร้านเพิ่งปรับราคา/); assert.ok(all(r).includes('1,161 บาท'));
   await act(['saveProduct', 'k5-3', { hidden: true }]); r = await tap(datas(r).find((d) => d.startsWith('ok|'))); assert.ok(all(r).includes('ไม่พร้อมจำหน่าย')); assert.ok(!all(await tap('cat|k5')).includes('k5-3'));
 });
 test('ลูกค้าใหม่ส่งชื่อ เบอร์ ที่อยู่มาข้อความเดียว สิ่งที่จำไว้หายก็ยังรับสลิปได้ คนอื่นแตะคำสั่งซื้อไม่ได้', async () => {
   await tap('add|chimi-ok|1|1', V); await tap('go', V); let r = await type('นางสาวสมหญิง รักดี\n081 234 9999\n12/3 ซอยลาดพร้าว 10 แขวงจอมพล เขตจตุจักร กทม 10900', V); assert.ok(all(r).includes('12/3 ซอยลาดพร้าว 10 แขวงจอมพล เขตจตุจักร กรุงเทพมหานคร 10900') && all(r).includes('0812349999'), all(r));
   const ok = datas(r).find((d) => d.startsWith('ok|')), id = ok.split('|')[1]; await tap(ok, V); assert.ok(!all(await tap(ok, U)).includes(id));
-  const { getCache } = await import('@vercel/functions'); await getCache().delete('eba-line-1-' + createHash('sha256').update(V).digest('hex').slice(0, 32));
+  await getCache().delete('eba-line-1-' + createHash('sha256').update(V).digest('hex').slice(0, 32));
   assert.match((await photo(V))[0].text, new RegExp(id)); assert.ok((await orders()).some((o) => o.id === id && o.slip));
 });
-const W = 'U' + '7'.repeat(32), text = (r) => r.map((m) => m.text || m.altText).join('\n');
+const W = 'U' + '7'.repeat(32);
+test('มีที่อยู่เดิม: กดเลือกได้ เพิ่มที่อยู่ใหม่ได้ เห็นเฉพาะที่อยู่ของตัวเอง', async () => {
+  const P = 'U' + 'e'.repeat(32), use = (r) => [...new Set(datas(r).filter((d) => d.startsWith('use|')))], okOf = (r) => datas(r).find((d) => d.startsWith('ok|')), home = '12/3 ซอยลาดพร้าว 10 แขวงจอมพล เขตจตุจักร กทม 10900';
+  await tap('add|chimi-ok|1|1', P); let r = await tap('go', P); assert.match(text(r), /\(1\/6\) ชื่อ/, 'ยังไม่เคยสั่ง ถามตามปกติ'); assert.equal(use(r).length, 0);
+  r = await type('นภา ทดสอบ\n' + ADDR.phone + '\n' + home, P); await tap(okOf(r), P); // เบอร์เดียวกับลูกค้าอีกคน ต้องไม่เห็นที่อยู่ของคนนั้น
+  await tap('add|chimi-ok|1|2', P); r = await tap('go', P); assert.equal(use(r).length, 1); assert.ok(all(r).includes('ซอยลาดพร้าว 10') && datas(r).includes('new')); assert.ok(!all(r).includes(ADDR.name) && !all(r).includes('ขอนแก่น'));
+  const other = use(await (async () => { await tap('add|chimi-ok|1|1'); return tap('go'); })())[0]; assert.match(other, /^use\|\w{12}$/); r = await tap(other, P); assert.ok(!all(r).includes(ADDR.name), 'ปุ่มของคนอื่นใช้ไม่ได้'); await tap('clear');
+  r = await tap('new', P); assert.match(text(r), /\(1\/6\) ชื่อ/); assert.ok(datas(r).includes('addr')); r = await tap(datas(r).find((d) => d.startsWith('who|')), P); assert.match(text(r), /\(3\/6\) ที่อยู่/, 'ชื่อและเบอร์เดิมกดใช้ได้');
+  r = await type('99/1 หมู่ 5 ต.ในเมือง อ.เมือง จ.ขอนแก่น 40000', P); assert.ok(okOf(r) && all(r).includes('นภา ทดสอบ')); r = await tap('cart', P); r = await tap('go', P); assert.ok(okOf(r), 'เลือกแล้วไม่ถามซ้ำ'); await tap(okOf(r), P);
+  await getCache().delete('eba-line-1-' + createHash('sha256').update(P).digest('hex').slice(0, 32)); await tap('add|chimi-ok|1|1', P); r = await tap('go', P); assert.equal(use(r).length, 2, 'สิ่งที่จำไว้หาย ยังเห็นที่อยู่จากคำสั่งซื้อเดิม'); assert.ok(all(r).indexOf('ขอนแก่น') < all(r).indexOf('ลาดพร้าว'), 'ที่ใช้ล่าสุดอยู่ก่อน');
+  r = await type('อันที่ 2 ค่ะ', P); assert.ok(okOf(r) && all(r).includes('ซอยลาดพร้าว 10')); r = await tap('fix|address', P); assert.equal(use(r).length, 2); r = await type('สมศรี ใหม่มาก\n0891112222\n' + home, P); assert.ok(okOf(r) && all(r).includes('สมศรี') && all(r).includes('0891112222'), all(r)); await tap('clear', P);
+});
 test('ตอบคำถามทั่วไปด้วยคำตอบชุดเดียวกับเว็บ คำตอบที่ร้านตั้งเองมาก่อน', async () => {
   let r = await type('ค่าส่งเท่าไหร่คะ', W); assert.match(r[0].text, /ค่าจัดส่ง 50 บาท/);
   r = await type('k5-2 ราคา', W); assert.ok(r[0].text.includes('1,290 บาท') && datas(r).includes('add|k5-2|20|1'));
@@ -138,7 +151,7 @@ test('คุยกับแอดมินแล้วบอทเงียบ �
   assert.ok((await admin('lines')).lines.filter((t) => t.m.some((m) => /เจ้าหน้าที่ครับ/.test(m.t))).every((t) => t.wait === 1 && t.hold && t.face === ''), 'พิมพ์ขอแอดมินขึ้นรอตอบในหลังบ้าน และไม่รับรูปที่ไม่ได้อยู่กับ LINE');
   assert.match((await tap('talk'))[0].text, /แอดมินจะตอบกลับ/); assert.equal((await type('สนใจตัวแทน')).length, 0); assert.equal((await type('เมนู'))[1].type, 'flex');
   await act(['saveBrand', { membersOnly: true }]); await tap('add|chimi-ok|1|1'); assert.ok(all(await tap('go')).includes('เฉพาะสมาชิก')); await act(['saveBrand', { membersOnly: false }]);
-  await act(['saveBrand', { pickup: { on: true, place: 'หน้าร้าน' }, pay: { bank: { on: true, bank: 'กสิกรไทย', no: '123-4-56789-0', name: 'ร้าน' } } }]); let r = await tap('go'); assert.ok(datas(r).includes('pay|bank'), all(r)); r = await tap('pay|bank'); r = await tap(datas(r).find((d) => d.startsWith('ok|'))); assert.ok(all(r).includes('123-4-56789-0') && !r.some((m) => m.type === 'image'));
+  await act(['saveBrand', { pickup: { on: true, place: 'หน้าร้าน' }, pay: { bank: { on: true, bank: 'กสิกรไทย', no: '123-4-56789-0', name: 'ร้าน' } } }]); let r = await tap('go'); assert.ok(datas(r).includes('ful|pickup')); r = await type('1'); assert.ok(datas(r).includes('pay|bank'), all(r)); r = await tap('pay|bank'); r = await tap(datas(r).find((d) => d.startsWith('ok|'))); assert.ok(all(r).includes('123-4-56789-0') && !r.some((m) => m.type === 'image'));
   for (const bad of ['', 'ok', 'ok|ORD-200101-AAAA|1', 'add|x|y|1', 'add|k5-2|20|-1', 'add|k5-2|20|1e9', 'pv|ดาวอังคาร', 'sd|a|b|c', '__proto__', 'cat|constructor', 'edit|k5-2']) await tap(bad);
 });
 test('ดูตะกร้า: ว่างบอกว่ายังไม่มี เลือกแล้วเห็นรูป จำนวน และยอดรวม', async () => {

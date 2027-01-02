@@ -92,6 +92,14 @@ export function review(x, q, f, id, quickReply) {
     footer: box('vertical', [btn(x, post(can ? 'ยืนยัน ไปหน้าโอนเงิน' : 'ยืนยันการสั่งซื้อ', `ok|${id}|${q.total}`, 'ยืนยันการสั่งซื้อ'), true)], { paddingAll: '14px' }) }, quickReply);
 }
 
+// ---------- ที่อยู่เดิมของลูกค้า ----------
+export function addresses(x, list, fresh, quickReply) {
+  const one = (head, title, lines, action, main) => ({ type: 'bubble', size: 'kilo', body: box('vertical', [txt(head, { size: 'xs' }), txt(title, { weight: 'bold', size: 'lg', color: inkOf(x) }), ...lines.map((t) => txt(t))], { paddingAll: '16px', spacing: 'sm', action }), footer: box('vertical', [btn(x, action, main)], { paddingAll: '12px' }) });
+  return flex(`เลือกที่อยู่จัดส่ง มีที่อยู่เดิม ${list.length} ที่อยู่`, { type: 'carousel', contents: [
+    ...list.map((a, i) => one(`ที่อยู่ ${i + 1}`, a.name, ['โทร ' + a.phone, x.S.addressText(a)], post('ใช้ที่อยู่นี้', 'use|' + a.key, `ใช้ที่อยู่ ${i + 1}`), true)),
+    one('ส่งที่อื่น', 'ที่อยู่ใหม่', ['กรอกที่อยู่จัดส่งใหม่ในแชทนี้'], fresh)] }, quickReply);
+}
+
 // ---------- ตัวเลือกจังหวัด อำเภอ ตำบล ----------
 export function picker(x, head, list, data) {
   const PER = 20, sets = []; for (let i = 0; i < list.length && sets.length < 12; i += PER) sets.push(list.slice(i, i + PER));

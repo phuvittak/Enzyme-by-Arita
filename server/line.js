@@ -1,6 +1,7 @@
 // ร้านในแชท LINE: เลือกหมวด เลือกสินค้าและจำนวน กรอกข้อมูลตามลำดับเดียวกับเว็บ โอนเงิน ส่งสลิป แล้วรอแอดมินตอบ
 // ไม่ใช้ AI ราคาและคำสั่งซื้อเป็นชุดเดียวกับหน้าเว็บ (webapp/js/store.js, server/orders.js)
 // สิ่งที่ลูกค้าเลือกค้างไว้เก็บใน Runtime Cache ไม่กินโควตาที่เก็บข้อมูล คำสั่งซื้อจริงเก็บเมื่อกดยืนยัน
+import { createHash } from 'node:crypto';
 import { getCache } from '@vercel/functions';
 import { read } from './db.js';
 import { ASKING, hello, look, nod, urgent } from './line-answers.js';
@@ -32,15 +33,15 @@ function steps(x, f) {
   const b = x.S.brand(), pays = x.S.payOptions(); if (!b.pickup.on) f.fulfil = 'ship'; const ship = f.fulfil !== 'pickup';
   return [['name', f.name], ['phone', f.phone], ...(b.pickup.on ? [['fulfil', f.fulfil]] : []), ...(ship ? ['detail', 'province', 'district', 'subdistrict'].map((k) => [k, f[k]]) : []), ...(pays.length > 1 ? [['pay', pays.some((p) => p.id === f.pay) && f.pay]] : [])];
 }
-const STOP = C.post('ยกเลิกการสั่งซื้อ', 'stop'), TALK = C.post('คุยกับแอดมิน', 'talk'), HOME = C.post('เลือกสินค้า', 'home'), MORE = C.post('ดูหมวดอื่น', 'home'), CART = C.post('ดูตะกร้า', 'cart');
+const STOP = C.post('ยกเลิกการสั่งซื้อ', 'stop'), TALK = C.post('คุยกับแอดมิน', 'talk'), HOME = C.post('เลือกสินค้า', 'home'), MORE = C.post('ดูหมวดอื่น', 'home'), CART = C.post('ดูตะกร้า', 'cart'), NEW = C.post('ใช้ที่อยู่ใหม่', 'new');
 const owes = (s) => (s.owe ? C.post('โอนเงินที่ค้างอยู่', 'owe') : null);
 
 // ถามช่องถัดไปที่ยังว่าง ครบแล้วแสดงใบสรุปให้ตรวจ
 function next(x, s, lead) {
   const list = steps(x, s.f), i = list.findIndex(([, v]) => !v); if (i < 0) return review(x, s, lead);
-  const k = list[i][0], at = `(${i + 1}/${list.length}) `, q = C.quick(STOP, TALK), pre = lead ? lead + '\n\n' : ''; s.step = k;
+  const k = list[i][0], at = `(${i + 1}/${list.length}) `, old = s.book && s.book.length ? C.post('เลือกที่อยู่เดิม', 'addr') : null, q = C.quick(old, STOP, TALK), pre = lead ? lead + '\n\n' : ''; s.step = k;
   switch (k) {
-    case 'name': return [C.say(pre + at + 'ชื่อ-นามสกุลผู้รับ\nพิมพ์ชื่อแล้วกดส่งได้เลย', q)];
+    case 'name': return [C.say(pre + at + 'ชื่อ-นามสกุลผู้รับ\nพิมพ์ชื่อแล้วกดส่งได้เลย', C.quick(names(s).map((a) => C.post(a.name, 'who|' + keyOf(a))), old, STOP, TALK))];
     case 'phone': return [C.say(pre + at + 'เบอร์โทรศัพท์ผู้รับ\nเช่น 0812345678', q)];
     case 'fulfil': return [C.say(pre + at + 'รับสินค้าอย่างไร', C.quick(C.post('จัดส่งตามที่อยู่', 'ful|ship'), C.post('รับที่ร้าน', 'ful|pickup'), STOP))];
     case 'detail': return [C.say(pre + at + 'ที่อยู่จัดส่ง: บ้านเลขที่ หมู่ ซอย ถนน\nหรือพิมพ์ที่อยู่เต็มพร้อมรหัสไปรษณีย์ในข้อความเดียวก็ได้', q)];
@@ -59,7 +60,7 @@ function settle(x, s) {
 }
 function cart(x, s, lead) {
   const note = [lead, settle(x, s)].filter(Boolean).join('\n'); s.step = '';
-  if (!s.cart.length) return [C.empty(x, note), C.cats(x, C.quick(owes(s), TALK))];
+  if (!s.cart.length) { s.addr = 0; return [C.empty(x, note), C.cats(x, C.quick(owes(s), TALK))]; }
   return [note && C.say(note), C.cart(x, x.S.quote(s.cart, 'ship', s.f.province), C.quick(MORE, C.post('ล้างตะกร้า', 'clear'), owes(s), TALK))].filter(Boolean);
 }
 function review(x, s, lead) {
@@ -67,6 +68,26 @@ function review(x, s, lead) {
   s.step = 'review'; s.oid = x.S.newId(new Date(thai().slice(0, 19)));
   return [note && C.say(note), C.review(x, quote(x, s), s.f, s.oid, C.quick({ ...C.post('เพิ่มข้อความถึงร้าน', 'fix|note'), inputOption: 'openKeyboard' }, CART, STOP, TALK))].filter(Boolean);
 }
+
+// ---------- ที่อยู่เดิม ----------
+// เอาจากคำสั่งซื้อของบัญชี LINE นี้เท่านั้น ไม่ค้นจากเบอร์โทรศัพท์ เพราะอาจเป็นที่อยู่ของคนอื่น ที่ใช้ล่าสุดอยู่ก่อน
+const WHO = ['name', 'phone'], PLACE = ['detail', 'province', 'district', 'subdistrict', 'zip'], BOOK = 9;
+const entry = (c, a) => Object.fromEntries([...WHO.map((k) => [k, c[k] || '']), ...PLACE.map((k) => [k, a[k] || ''])]);
+const keyOf = (a) => createHash('sha256').update([...WHO, ...PLACE].map((k) => a[k]).join('|')).digest('hex').slice(0, 12);
+const once = (list, key) => list.filter((a, i) => list.findIndex((b) => key(b) === key(a)) === i);
+const names = (s) => once(s.book || [], (a) => a.name + a.phone).slice(0, 4);
+const chosen = (s) => s.addr > Date.now() - DAY; // เลือกหรือกำลังกรอกที่อยู่ของการสั่งซื้อครั้งนี้อยู่ ไม่ต้องถามซ้ำ
+async function book(s, user) {
+  if (!s.book) try { const all = (await Promise.all(months(6).map(read))).flatMap((d) => (d ? d.list : [])).filter((o) => o.line && o.line.u === user && o.address); s.book = once(all.sort((a, b) => (a.at < b.at ? 1 : -1)).map((o) => entry(o.customer, o.address)), keyOf).slice(0, BOOK); } catch (e) { console.error('line book', e.message); return []; }
+  return s.book;
+}
+function choose(x, s, lead) {
+  const f = s.f; if ([...WHO, ...PLACE].every((k) => f[k])) s.book = once([entry(f, f), ...s.book], keyOf).slice(0, BOOK); s.step = 'addr';
+  return [C.say((lead ? lead + '\n\n' : '') + 'จัดส่งที่ไหน กดเลือกที่อยู่เดิม หรือใช้ที่อยู่ใหม่'), C.addresses(x, s.book.map((a) => ({ ...a, key: keyOf(a) })), NEW, C.quick(NEW, x.S.brand().pickup.on ? C.post('รับที่ร้าน', 'ful|pickup') : null, STOP, TALK))];
+}
+function use(s, a) { const { pay, note } = s.f; s.f = { name: a.name, phone: a.phone, detail: a.detail, fulfil: 'ship', ...(pay ? { pay } : {}), ...(note ? { note } : {}) }; setPlace(s.f, a.province, a.district, a.subdistrict); s.addr = Date.now(); }
+// ที่อยู่ใหม่: แก้ระหว่างสั่งอยู่ ชื่อกับเบอร์ที่กรอกไว้ยังใช้ต่อ เริ่มสั่งครั้งใหม่ กรอกใหม่ทั้งหมด
+function blank(s) { wipe(s.f, ...(chosen(s) ? [] : WHO), ...PLACE); s.f.fulfil = 'ship'; s.addr = Date.now(); }
 
 // ---------- โอนเงิน ----------
 function payWays(x, o) { // เหมือน payWays ใน webapp/js/shop.js
@@ -83,12 +104,13 @@ const waiting = (o) => o.status === 'new' && o.pay !== 'cod' && !o.slip;
 async function lastOrder(user, ok) { for (const d of await Promise.all(months(2).map(read))) { const o = d && d.list.find((y) => y.line && y.line.u === user && ok(y)); if (o) return o; } return null; }
 
 async function confirm(x, s, user, id, total) {
-  if (!id || id !== s.oid) { const o = id && fileOf(id) && (((await read(fileOf(id))) || { list: [] }).list.find((y) => y.id === id && y.line && y.line.u === user)); if (o) return waiting(o) ? pay(x, s, o) : [C.say(`ร้านได้รับคำสั่งซื้อ ${id} แล้ว`, C.quick(HOME, TALK))]; return s.cart.length ? next(x, s, 'ใบสรุปนี้เก่าแล้ว กรุณาตรวจใบล่าสุด') : cart(x, s); }
+  if (!id || id !== s.oid) { const o = id && fileOf(id) && (((await read(fileOf(id))) || { list: [] }).list.find((y) => y.id === id && y.line && y.line.u === user)); if (o) return waiting(o) ? pay(x, s, o) : [C.say(`ร้านได้รับคำสั่งซื้อ ${id} แล้ว`, C.quick(HOME, TALK))]; return s.cart.length ? start(x, s, user, 'ใบสรุปนี้เก่าแล้ว กรุณาตรวจใบล่าสุด') : cart(x, s); }
   if (!s.cart.length || steps(x, s.f).some(([, v]) => !v)) return next(x, s);
   limit('line order ' + user, 8, 60); const f = s.f, pays = x.S.payOptions();
   try {
     const o = await place(readForm({ id, customer: { name: f.name, phone: f.phone }, fulfil: f.fulfil, address: f, pay: pays.length > 1 ? f.pay : pays[0].id, note: f.note, items: s.cart, total: +total }), null, { line: { u: user, n: await nameOf(x.box, user).catch(() => '') } });
-    s.cart = []; s.oid = ''; f.note = ''; return pay(x, s, o, 'รับคำสั่งซื้อแล้ว ร้านจะเริ่มจัดเตรียมหลังได้รับเงินและสลิป');
+    s.cart = []; s.oid = ''; s.addr = 0; f.note = ''; if (o.address) { if (s.book) s.book = once([entry(f, f), ...s.book], keyOf).slice(0, BOOK); s.f = f.pay ? { pay: f.pay } : {}; }
+    return pay(x, s, o, 'รับคำสั่งซื้อแล้ว ร้านจะเริ่มจัดเตรียมหลังได้รับเงินและสลิป');
   } catch (e) {
     if (!(e instanceof Stop)) throw e;
     if (e.message === 'changed') { Object.assign(x, await shop(true)); return next(x, s, 'ร้านเพิ่งปรับราคาหรือรายการสินค้า กรุณาตรวจอีกครั้ง'); }
@@ -156,12 +178,12 @@ function askQty(x, s, pid, vid, add) {
   return [C.say(`${label(g)}\nพิมพ์จำนวนที่ต้องการเป็นตัวเลข${add ? '' : ' พิมพ์ 0 เพื่อลบ'}`, C.quick((add ? [4, 6, 7, 8, 9, 10, 12, 20] : [0, 1, 2, 3, 4, 5, 6, 10]).map((n) => C.post(n ? String(n) : 'ลบรายการนี้', `${add ? 'add' : 'set'}|${pid}|${vid}|${n}`)), CART))];
 }
 
-async function start(x, s, user) {
-  if (x.S.brand().membersOnly) return members(x); const gone = settle(x, s); if (!s.cart.length) return cart(x, s, gone);
-  if (!s.f.name) { const o = await lastOrder(user, () => true).catch(() => null); if (o) s.f = { ...(o.address || {}), ...o.customer, fulfil: o.fulfil }; }
+async function start(x, s, user, lead) {
+  if (x.S.brand().membersOnly) return members(x); const gone = [lead, settle(x, s)].filter(Boolean).join('\n'); if (!s.cart.length) return cart(x, s, gone);
+  if (!chosen(s)) { if ((await book(s, user)).length) return choose(x, s, gone); s.addr = Date.now(); }
   return next(x, s, gone || (steps(x, s.f).every(([, v]) => !v) ? 'กรอกข้อมูลผู้รับทีละข้อ' : ''));
 }
-const PLACE = ['detail', 'province', 'district', 'subdistrict', 'zip'], wipe = (f, ...ks) => ks.forEach((k) => { delete f[k]; });
+const wipe = (f, ...ks) => ks.forEach((k) => { delete f[k]; });
 function setPlace(f, p, d, t) {
   if (!provinces().includes(p) || (d && !districts(p).includes(d)) || (t && !subdistricts(p, d).includes(t))) return;
   wipe(f, 'province', 'district', 'subdistrict', 'zip'); f.province = p; if (d) f.district = d; if (t) { f.subdistrict = t; f.zip = zipOf(p, d, t); }
@@ -180,9 +202,12 @@ async function press(x, s, user, data) {
     case 'cart': return cart(x, s);
     case 'clear': s.cart = []; return cart(x, s, 'ล้างตะกร้าแล้ว');
     case 'go': return start(x, s, user);
-    case 'fix': if (!s.cart.length) return cart(x, s); if (a === 'note') { s.step = 'note'; return [C.say('พิมพ์ข้อความถึงร้านได้เลย', C.quick(C.post('ไม่มีข้อความ', 'nonote')))]; } wipe(s.f, ...(a === 'who' ? ['name', 'phone'] : [...PLACE, 'fulfil'])); return next(x, s);
+    case 'fix': if (!s.cart.length) return cart(x, s); if (a === 'note') { s.step = 'note'; return [C.say('พิมพ์ข้อความถึงร้านได้เลย', C.quick(C.post('ไม่มีข้อความ', 'nonote')))]; } if (a !== 'who' && (await book(s, user)).length) return choose(x, s); wipe(s.f, ...(a === 'who' ? WHO : [...PLACE, 'fulfil'])); return next(x, s);
+    case 'addr': if (!s.cart.length) return cart(x, s); return (await book(s, user)).length ? choose(x, s) : next(x, s);
+    case 'use': case 'who': { if (!s.cart.length) return cart(x, s); const hit = (await book(s, user)).find((y) => keyOf(y) === a); if (!hit) return start(x, s, user); if (act === 'use') use(s, hit); else Object.assign(s.f, { name: hit.name, phone: hit.phone }); return next(x, s); }
+    case 'new': if (!s.cart.length) return cart(x, s); blank(s); return next(x, s);
     case 'nonote': s.f.note = ''; return next(x, s);
-    case 'ful': s.f.fulfil = a === 'pickup' ? 'pickup' : 'ship'; return next(x, s);
+    case 'ful': if (!s.cart.length) return cart(x, s); s.f.fulfil = a === 'pickup' ? 'pickup' : 'ship'; if (a === 'pickup' && !s.f.name && names(s)[0]) Object.assign(s.f, { name: s.book[0].name, phone: s.book[0].phone }); s.addr = Date.now(); return next(x, s);
     case 'pv': case 'ds': case 'sd': if (!s.cart.length) return cart(x, s); setPlace(s.f, a, b, c); return next(x, s);
     case 'pay': s.f.pay = a; return s.cart.length ? next(x, s) : cart(x, s);
     case 'ok': return confirm(x, s, user, a, b);
@@ -199,6 +224,7 @@ function extra(x, s, t, back) { if (held(s) || nod(t)) return held(s) ? pass(x, 
 
 // ---------- ข้อความที่พิมพ์ ----------
 const WORD = [[/^(เมนู|หน้าแรก|เริ่ม|สินค้า|ดูสินค้า|เลือกสินค้า|สินค้าทั้งหมด|หมวด|หมวดหมู่|สั่ง|สั่งซื้อ|สั่งซื้อสินค้า|สั่งของ|ซื้อของ|menu|shop|start)$/i, 'home'], [/^(ตะกร้า|ดูตะกร้า|ตะกร้าสินค้า|cart)$/i, 'cart'], [/^(ติดตามคำสั่งซื้อ|ติดตามพัสดุ|เช็[คก]สถานะ|สถานะคำสั่งซื้อ|คำสั่งซื้อของฉัน)$/, 'track'], [/^(ยกเลิกการสั่งซื้อ|หยุด|cancel)$/i, 'stop'], [/^(แอดมิน|เจ้าหน้าที่|admin|(ขอ|อยาก|ต้องการ|รบกวน|ช่วย|ให้|\s)*(ขอ|คุย|ติดต่อ|สอบถาม|ปรึกษา|ถาม|เรียก|ตาม)\s*(กับ|กะ)?\s*(แอดมิน|เจ้าหน้าที่|พนักงาน|admin)(หน่อย|ได้ไหม|ได้มั้ย|ด้วย|ที|ค่ะ|คะ|ครับ|คับ|นะ|\s)*)$/i, 'talk']];
+const digits = (t) => t.replace(/[๐-๙]/g, (d) => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d));
 function typed(x, s, t) {
   const f = s.f, list = { province: () => provinces(), district: () => districts(f.province), subdistrict: () => subdistricts(f.province, f.district) }[s.step];
   if (list) {
@@ -209,6 +235,11 @@ function typed(x, s, t) {
     return [C.say(r.near.length ? `หมายถึง${head}ไหน กดเลือกด้านล่างได้เลย` : `ไม่พบ${head} "${t.slice(0, 40)}" กรุณาพิมพ์ใหม่ หรือกดเลือกจากรายชื่อด้านบน`, C.quick(r.near.map((v) => C.post(v, data(v))), STOP, TALK))];
   }
   switch (s.step) {
+    case 'addr': { // พิมพ์เลขลำดับ พิมพ์ว่าใช้ที่อยู่ใหม่ หรือพิมพ์ที่อยู่ใหม่มาทั้งหมดเลยก็ได้
+      const b = s.book || [], m = /^\D{0,12}(\d{1,2})\D{0,6}$/.exec(digits(t)), hit = m && b[m[1] - 1]; if (hit) { use(s, hit); return next(x, s); }
+      const all = readAll(t); if (all || /ใหม่/.test(t)) { blank(s); if (!all) return next(x, s); s.step = 'name'; return typed(x, s, t); }
+      return choose(x, s, aside(x, t) || (ASKING.test(t) ? 'ถ้าต้องการสอบถาม กด "คุยกับแอดมิน" ด้านล่างได้เลย' : ''));
+    }
     case 'name': {
       const all = readAll(t); if (all) { const { name, phone, detail, ...place } = all; if (name) f.name = name; if (phone) f.phone = phone; if (detail.length > 1) f.detail = detail; setPlace(f, place.province, place.district, place.subdistrict); return next(x, s, name ? '' : 'ได้ที่อยู่แล้ว'); }
       const tel = /(?:\+?66|0)[\d\s-]{7,12}\d/.exec(t), name = (tel ? t.replace(tel[0], ' ') : t).replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -218,7 +249,7 @@ function typed(x, s, t) {
     case 'phone': { const p = readPhone(t); if (!p) return next(x, s, aside(x, t) || 'กรุณาพิมพ์เบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0'); f.phone = p; return next(x, s); }
     case 'detail': { const tell = /\d/.test(t) ? '' : aside(x, t); if (tell) return next(x, s, tell); const a = readAddress(t); if (a) { setPlace(f, a.province, a.district, a.subdistrict); if (a.detail.length < 2) return next(x, s, 'ขอบ้านเลขที่ หมู่ หรือถนนเพิ่มอีกนิด'); f.detail = a.detail; return next(x, s); } const d = t.replace(/\s+/g, ' ').trim().slice(0, 160); if (d.length < 2) return next(x, s, 'กรุณาพิมพ์บ้านเลขที่ และถนนหรือหมู่'); f.detail = d; return next(x, s); }
     case 'note': f.note = t.slice(0, 300); return next(x, s);
-    case 'qty': { const m = /^\D{0,12}(\d{1,3})\D{0,12}$/.exec(t.replace(/[๐-๙]/g, (d) => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d))), w = s.want; if (!w) return cart(x, s); if (!m && ASKING.test(t)) { s.step = ''; return null; } if (!m || (w.add && !+m[1])) return askQty(x, s, w.pid, w.vid, w.add); return put(x, s, w.pid, w.vid, +m[1], w.add); }
+    case 'qty': { const m = /^\D{0,12}(\d{1,3})\D{0,12}$/.exec(digits(t)), w = s.want; if (!w) return cart(x, s); if (!m && ASKING.test(t)) { s.step = ''; return null; } if (!m || (w.add && !+m[1])) return askQty(x, s, w.pid, w.vid, w.add); return put(x, s, w.pid, w.vid, +m[1], w.add); }
     case 'fulfil': case 'pay': return next(x, s, aside(x, t) || 'กดเลือกจากปุ่มด้านล่างได้เลย');
     case 'review': return /^(ยืนยัน|ตกลง|โอเค|ถูกต้อง|ok)/i.test(t) ? next(x, s, 'กดปุ่มยืนยันในใบสรุปด้านล่างได้เลย') : extra(x, s, t, C.post('กลับไปยืนยัน', 'go'));
     case 'slip': return /(โอน|จ่าย|ชำระ|ส่ง).{0,8}แล้ว/.test(t) ? [C.say('โอนแล้วส่งรูปสลิปในแชทนี้ได้เลย', C.quick({ type: 'cameraRoll', label: 'เลือกรูปสลิป' }, C.post('ดู QR อีกครั้ง', 'owe'), TALK))] : extra(x, s, t, C.post('ดู QR อีกครั้ง', 'owe'));

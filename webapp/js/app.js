@@ -65,7 +65,7 @@ window.App = (function () {
     main.replaceChildren(root); U.hold(root); here = h; marks();
     if (near) { near.disconnect(); root.querySelectorAll('.row').forEach(function (r) { near.observe(r); }); }
     if (mode === 'admin') Admin.marks(h.slice(6));
-    var b = S.brand(); document.title = h && h !== 'home' ? v.title + ' · ' + b.name : b.name + (b.th ? ' | ' + b.th : '');
+    var b = S.brand(), site = b.name === window.BRAND.name ? b.web : b.name; document.title = h && h !== 'home' ? v.title + ' · ' + site : site;
     if (v.after) cleanup = v.after(root) || null;
     if (keep) window.scrollTo(0, y);
     return root;

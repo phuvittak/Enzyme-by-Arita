@@ -381,8 +381,9 @@ textarea { min-height: 96px; line-height: 1.55; resize: vertical; }
   .it { grid-template-rows: var(--st) 14px 1fr auto auto; text-align: center; } .it .nm { order: 1; padding: 14px 11px 8px; } .it .tag { order: 2; justify-self: center; margin: 0; padding: 0 10px 12px; background: none; box-shadow: none; } .it .act { order: 3; }
   .feat { border-bottom: 0; } .feat .wrap .stage { order: 0; height: 284px; margin-inline: calc(-1 * var(--gut)); border-bottom: 14px solid var(--ink); } .feat .side { padding-block: 18px 30px; } .feat .side > :is(h2, h3, p) { text-align: center; } .feat .side > .link { display: flex; width: fit-content; margin-inline: auto; }
   .incat { display: block; padding: 16px var(--gut) 0; text-align: center; font: 600 20px/1.35 var(--head); } .incat a { text-decoration: none; } .pdp .show { grid-template-rows: auto 284px 14px auto; } .buy .crumb { display: none; } .buy > :is(h1, h1 + p, .big, #unit) { text-align: center; } .buy > h1 { padding-top: 16px; }
-  .cb { --fab: 48px; } .cb-f, .ln-f { width: var(--fab); height: var(--fab); min-height: 0; padding: 0; gap: 0; justify-content: center; box-shadow: 3px 3px 0 var(--gold); transition: transform .2s, opacity .2s; } .cb-f span, .ln-f .i { display: none; }
-  .cb-f { right: 14px; } .ln-f { left: auto; right: 72px; font-size: 15px; text-decoration: none; }
-  .cb.away:not(.open) :is(.cb-f:not(.dot, :focus-visible), .ln-f:not(:focus-visible)) { transform: translateY(20px); opacity: 0; pointer-events: none; }
+  .cb { --fab: 48px; } .cb-f, .ln-f { width: var(--fab); height: var(--fab); min-height: 0; padding: 0; gap: 0; justify-content: center; box-shadow: 3px 3px 0 var(--gold); } .cb-f span, .ln-f .i { display: none; }
+  .cb-f { right: 14px; } .ln-f { left: 14px; font-size: 15px; text-decoration: none; }
 }
 .qr .btn svg { width: 22px; height: 22px; margin: 0; } .payp .since { margin-top: 8px; max-width: 62ch; } .qr .btn { margin-top: 14px; } .qr .small { margin-top: 8px; } .slipb #tochat[hidden] { display: none; } .qrbig { width: 100%; max-width: 380px; margin: 14px auto 0; display: block; border: 1px solid var(--rule); }
+/* มือถือและแท็บเล็ต: แถบหัวเว็บอยู่บนจอตลอดตอนเลื่อน ต้องยึดที่ #top เพราะ .top สูงเท่ากล่องแม่จึงยึดเองไม่ได้ ท้ายเว็บเผื่อที่ให้ปุ่ม LINE และแชต */
+@media (max-width: 960px) { body:not([data-mode=admin]) #top { position: sticky; top: 0; z-index: 44; box-shadow: 0 1px 0 var(--rule); } body:has(.stick) .foot { padding-bottom: 164px; } }

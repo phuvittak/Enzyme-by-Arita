@@ -66,10 +66,6 @@ window.ChatBox = (function () {
     box.querySelector('input[type=file]').addEventListener('change', function () { var i = this; U.openImage(i.files[0], function (im, err) { i.value = ''; if (err) return U.toast('<span>' + esc(err) + '</span>'); pic = U.photo(im, 900, 0); if (pic.length > 660000) pic = U.photo(im, 500, 0); stage(); }); });
     dot();
   }
-  // มือถือ: เลื่อนลงอ่านสินค้า ปุ่มหลบไปให้ไม่บังข้อความ เลื่อนขึ้นหรืออยู่บนสุดจึงกลับมา (มีข้อความใหม่จะไม่หลบ)
-  var lastY = 0;
-  window.addEventListener('scroll', function () { var y = Math.max(0, window.scrollY), d = y - lastY; if (Math.abs(d) < 12 && y > 40) return; lastY = y; if (box) box.classList.toggle('away', d > 0 && y > 40); }, { passive: true });
-  window.addEventListener('hashchange', function () { lastY = 0; if (box) box.classList.remove('away'); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen() && box.contains(document.activeElement)) close(true); });
   return { mount: mount, open: open, close: close, reset: reset, dot: dot };
 })();
